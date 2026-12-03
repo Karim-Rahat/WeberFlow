@@ -25,7 +25,13 @@ class AutomationRuleController extends Controller
     {
         $this->ensureCurrentWorkspace($request, $project);
         Gate::authorize('manage', $project);
-        $rule = $project->automationRules()->create([...$request->validate($this->rules($project, true)), 'creator_id' => $request->user()->id]);
+        $validated = $request->validate($this->rules($project, true));
+
+        if ($validated['trigger'] === 'due_soon' && blank($validated['trigger_value'] ?? null)) {
+            $validated['trigger_value'] = '1';
+        }
+
+        $rule = $project->automationRules()->create([...$validated, 'creator_id' => $request->user()->id]);
         WorkspaceUpdated::dispatch($project->workspace_id, 'rules', $rule->id, 'created');
 
         return response()->json(['data' => $rule->refresh()], 201);
@@ -59,7 +65,7 @@ class AutomationRuleController extends Controller
             'trigger' => [$required, Rule::in(AutomationRule::TRIGGERS)],
             'trigger_value' => ['nullable', 'string', 'max:60'],
             'action' => [$required, Rule::in(AutomationRule::ACTIONS)],
-            'action_value' => ['nullable', 'string', 'max:2000', 'required_if:action,assign_to,set_priority,set_status,move_to_section,add_comment,set_due_in_days'],
+            'action_value' => ['nullable', 'string', 'max:2000', Rule::requiredIf(fn (): bool => in_array(request('action'), AutomationRule::ACTIONS_WITH_VALUE, true))],
             'is_active' => ['sometimes', 'boolean'],
         ];
     }

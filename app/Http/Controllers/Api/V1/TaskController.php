@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Actions\RunAutomationRules;
+use App\Actions\SyncTaskCompletionSection;
 use App\Events\TaskChanged;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\UpdateTaskRequest;
@@ -22,10 +23,10 @@ class TaskController extends Controller
         return new TaskResource($task->load(['project:id,name', 'assignee', 'predecessors', 'subtasks.assignee', 'customFields', 'comments.author', 'attachments', 'activities.actor', 'timeEntries.user', 'approvalDecider']));
     }
 
-    public function update(UpdateTaskRequest $request, Task $task, RunAutomationRules $runAutomationRules): TaskResource
+    public function update(UpdateTaskRequest $request, Task $task, RunAutomationRules $runAutomationRules, SyncTaskCompletionSection $syncTaskCompletionSection): TaskResource
     {
         $this->authorizeTask($request, $task, 'update');
-        $before = $task->only(['title', 'status', 'priority', 'assignee_id', 'start_date', 'due_date', 'completed_at']);
+        $before = $task->only(['title', 'status', 'section_id', 'priority', 'assignee_id', 'start_date', 'due_date', 'completed_at']);
         $data = $request->safe()->only(['section_id', 'assignee_id', 'title', 'description', 'status', 'priority', 'start_date', 'due_date', 'estimated_minutes', 'is_milestone', 'recurrence', 'recurrence_interval', 'type']);
 
         if (array_key_exists('type', $data)) {
@@ -40,6 +41,7 @@ class TaskController extends Controller
 
         $oldAssigneeId = $task->assignee_id;
         $task->update($data);
+        $syncTaskCompletionSection->handle($task, $before);
         if ($request->has('custom_fields')) {
             $customFields = collect($request->validated('custom_fields', []))
                 ->only($task->project->customFields()->pluck('id')->map(fn (int $id): string => (string) $id)->all())
@@ -59,7 +61,7 @@ class TaskController extends Controller
             $nextTask->customFields()->sync($task->customFields()->pluck('custom_field_values.value', 'custom_fields.id')->map(fn (?string $value): array => ['value' => $value]));
         }
         $task->activities()->create(['workspace_id' => $task->workspace_id, 'actor_id' => $request->user()->id, 'event' => 'task.updated', 'metadata' => ['before' => $before, 'after' => $task->only(array_keys($before))]]);
-        $this->runRules($runAutomationRules, $task, $before);
+        $runAutomationRules->handleChanges($task, $before);
 
         if ($task->assignee_id && $task->assignee_id !== $oldAssigneeId && $task->assignee_id !== $request->user()->id) {
             $task->assignee->notify((new TaskAssigned($task))->afterCommit());
@@ -83,30 +85,6 @@ class TaskController extends Controller
     {
         abort_unless($request->user()->current_workspace_id === $task->workspace_id, 404);
         Gate::authorize($ability, $task->project);
-    }
-
-    /**
-     * Fire the automation triggers that match what this update changed.
-     *
-     * @param  array<string, mixed>  $before
-     */
-    private function runRules(RunAutomationRules $runAutomationRules, Task $task, array $before): void
-    {
-        if ($task->status !== $before['status']) {
-            $runAutomationRules->handle($task, 'status_changed', $task->status);
-
-            if ($task->status === 'complete') {
-                $runAutomationRules->handle($task, 'task_completed');
-            }
-        }
-
-        if ($task->priority !== $before['priority']) {
-            $runAutomationRules->handle($task, 'priority_changed', $task->priority);
-        }
-
-        if ($task->assignee_id !== $before['assignee_id']) {
-            $runAutomationRules->handle($task, 'assignee_changed', $task->assignee_id ? (string) $task->assignee_id : null);
-        }
     }
 
     private function nextOccurrence(mixed $date, string $recurrence, int $interval): mixed

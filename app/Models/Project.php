@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 
-#[Fillable(['workspace_id', 'owner_id', 'team_id', 'name', 'description', 'status', 'privacy', 'start_date', 'due_date'])]
+#[Fillable(['workspace_id', 'owner_id', 'team_id', 'name', 'description', 'status', 'privacy', 'start_date', 'due_date', 'asana_gid'])]
 class Project extends Model
 {
     /** @use HasFactory<ProjectFactory> */

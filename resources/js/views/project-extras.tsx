@@ -15,7 +15,7 @@ export type ProjectDetails = {
     team_id?: number | null;
     owner_id?: number;
     members?: ProjectMember[];
-    sections?: { id: number; name: string }[];
+    sections?: { id: number; name: string; completes_tasks?: boolean }[];
     tasks?: { status: string }[];
 };
 type WorkspaceMember = { id: number; name: string; email: string };
@@ -87,8 +87,35 @@ export function ProjectOverview({ project, members, canManage, onChanged }: { pr
     </div>;
 }
 
-const triggers: [string, string][] = [['task_created', 'A task is added'], ['task_completed', 'A task is completed'], ['status_changed', 'Status changes to…'], ['priority_changed', 'Priority changes to…'], ['assignee_changed', 'Assignee changes'], ['approval_decided', 'An approval is decided as…']];
-const actions: [string, string][] = [['assign_to', 'Assign to'], ['set_priority', 'Set priority'], ['set_status', 'Set status'], ['move_to_section', 'Move to section'], ['add_comment', 'Add a comment'], ['set_due_in_days', 'Set due date in N days']];
+const triggers: [string, string][] = [
+    ['task_created', 'A task is added'],
+    ['task_completed', 'A task is completed'],
+    ['task_incomplete', 'A task is marked incomplete'],
+    ['moved_to_section', 'A task is moved to section…'],
+    ['status_changed', 'Status changes to…'],
+    ['priority_changed', 'Priority changes to…'],
+    ['assignee_changed', 'The assignee changes'],
+    ['due_date_changed', 'The due date changes'],
+    ['due_soon', 'The due date is approaching'],
+    ['task_overdue', 'A task becomes overdue'],
+    ['comment_added', 'A comment is added'],
+    ['subtasks_completed', 'All subtasks are completed'],
+    ['approval_decided', 'An approval is decided as…'],
+];
+const actions: [string, string][] = [
+    ['mark_complete', 'Mark complete'],
+    ['mark_incomplete', 'Mark incomplete'],
+    ['move_to_section', 'Move to section'],
+    ['move_to_project', 'Move to another project'],
+    ['assign_to', 'Assign to'],
+    ['unassign', 'Remove the assignee'],
+    ['set_priority', 'Set priority'],
+    ['set_status', 'Set status'],
+    ['set_due_in_days', 'Set due date in N days'],
+    ['clear_due_date', 'Clear the due date'],
+    ['add_comment', 'Add a comment'],
+    ['add_subtask', 'Add a subtask'],
+];
 const triggerValues: Record<string, [string, string][]> = {
     status_changed: [['not_started', 'Not started'], ['in_progress', 'In progress'], ['blocked', 'Blocked'], ['complete', 'Complete']],
     priority_changed: [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['urgent', 'Urgent']],
@@ -98,11 +125,12 @@ const triggerValues: Record<string, [string, string][]> = {
 /**
  * "When this happens, do that" rules for a project.
  */
-export function ProjectRules({ project, members, canManage }: { project: ProjectDetails; members: WorkspaceMember[]; canManage: boolean }) {
+export function ProjectRules({ project, members, canManage, projects }: { project: ProjectDetails; members: WorkspaceMember[]; canManage: boolean; projects: { id: number; name: string }[] }) {
     const [rules, setRules] = useState<Rule[]>([]);
     const [trigger, setTrigger] = useState('task_created');
     const [action, setAction] = useState('assign_to');
     const [error, setError] = useState('');
+    const doneSection = project.sections?.find((section) => section.completes_tasks);
 
     async function load() {
         const { data } = await request<{ data: Rule[] }>(`/api/v1/projects/${project.id}/rules`);
@@ -141,19 +169,23 @@ export function ProjectRules({ project, members, canManage }: { project: Project
     function describeValue(kind: string, value: string | null): string {
         if (!value) return '';
         if (kind === 'assign_to') return members.find((member) => String(member.id) === value)?.name ?? 'someone';
-        if (kind === 'move_to_section') return project.sections?.find((section) => String(section.id) === value)?.name ?? 'a section';
+        if (kind === 'move_to_section' || kind === 'moved_to_section') return `"${project.sections?.find((section) => String(section.id) === value)?.name ?? 'a section'}"`;
+        if (kind === 'move_to_project') return `"${projects.find((item) => String(item.id) === value)?.name ?? 'another project'}"`;
         if (kind === 'set_due_in_days') return `${value} day${value === '1' ? '' : 's'} from now`;
+        if (kind === 'due_soon') return `(${value} day${value === '1' ? '' : 's'} before)`;
+        if (kind === 'add_comment' || kind === 'add_subtask') return `"${value}"`;
         return [...Object.values(triggerValues).flat()].find(([option]) => option === value)?.[1] ?? value;
     }
 
-    return <div className="mx-auto grid max-w-4xl gap-6 p-6">
+    return <div className="mx-auto grid max-w-4xl gap-6 p-4 sm:p-6">
         <div><h2 className="flex items-center gap-2 text-lg font-semibold"><Zap size={18} className="text-[#f1bd6c]" />Rules</h2><p className="mt-1 text-sm text-[#6d6e6f]">Automate routine steps: when something happens to a task in this project, WeberFlow does the follow-up for you.</p></div>
+        <p className="rounded-xl bg-[#e8f7f2] px-4 py-3 text-sm text-[#147d64] dark:bg-[#163c33] dark:text-[#6ee7c5]">{doneSection ? <>Built in: completing a task moves it to <strong>{doneSection.name}</strong>, moving a task there marks it complete, and reopening it moves it back. No rule needed.</> : <>Tip: open a section's menu in the List view and choose <strong>Mark tasks complete when moved here</strong> to get an automatic Done section.</>}</p>
         <Notice message={error} error />
         {canManage && <form className="grid gap-3 rounded-xl border border-[#edeae9] p-4 dark:border-[#3d3e40]" onSubmit={create}>
             <Input name="name" required placeholder="Rule name, e.g. Route new requests to Sam" className="h-9 rounded-lg" />
             <div className="grid gap-3 md:grid-cols-2">
-                <div className="grid gap-2"><span className="text-xs font-bold uppercase tracking-wide text-[#6d6e6f]">When</span><select name="trigger" value={trigger} onChange={(event) => setTrigger(event.target.value)} className={fieldClass}>{triggers.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>{triggerValues[trigger] && <select name="trigger_value" className={fieldClass} defaultValue=""><option value="">Any value</option>{triggerValues[trigger].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>}</div>
-                <div className="grid gap-2"><span className="text-xs font-bold uppercase tracking-wide text-[#6d6e6f]">Then</span><select name="action" value={action} onChange={(event) => setAction(event.target.value)} className={fieldClass}>{actions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><ActionValueField action={action} members={members} sections={project.sections ?? []} /></div>
+                <div className="grid content-start gap-2"><span className="text-xs font-bold uppercase tracking-wide text-[#6d6e6f]">When</span><select name="trigger" value={trigger} onChange={(event) => setTrigger(event.target.value)} className={fieldClass}>{triggers.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><TriggerValueField key={trigger} trigger={trigger} sections={project.sections ?? []} /></div>
+                <div className="grid content-start gap-2"><span className="text-xs font-bold uppercase tracking-wide text-[#6d6e6f]">Then</span><select name="action" value={action} onChange={(event) => setAction(event.target.value)} className={fieldClass}>{actions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><ActionValueField key={action} action={action} members={members} sections={project.sections ?? []} projects={projects} /></div>
             </div>
             <Button type="submit" size="sm" className="justify-self-end"><Plus size={14} />Add rule</Button>
         </form>}
@@ -161,11 +193,21 @@ export function ProjectRules({ project, members, canManage }: { project: Project
     </div>;
 }
 
-function ActionValueField({ action, members, sections }: { action: string; members: WorkspaceMember[]; sections: { id: number; name: string }[] }) {
+function TriggerValueField({ trigger, sections }: { trigger: string; sections: { id: number; name: string }[] }) {
+    if (triggerValues[trigger]) return <select name="trigger_value" className={fieldClass} defaultValue=""><option value="">Any value</option>{triggerValues[trigger].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>;
+    if (trigger === 'moved_to_section') return <select name="trigger_value" className={fieldClass} defaultValue=""><option value="">Any section</option>{sections.map((section) => <option key={section.id} value={section.id}>{section.name}</option>)}</select>;
+    if (trigger === 'due_soon') return <label className="flex items-center gap-2 text-sm text-[#6d6e6f]"><Input name="trigger_value" type="number" min={0} max={60} defaultValue={1} required className="h-9 w-20 rounded-lg" />days before it is due</label>;
+    return null;
+}
+
+function ActionValueField({ action, members, sections, projects }: { action: string; members: WorkspaceMember[]; sections: { id: number; name: string }[]; projects: { id: number; name: string }[] }) {
     if (action === 'assign_to') return <select name="action_value" required className={fieldClass} defaultValue=""><option value="">Choose a person</option>{members.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}</select>;
     if (action === 'set_priority') return <select name="action_value" required className={fieldClass}>{triggerValues.priority_changed.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>;
     if (action === 'set_status') return <select name="action_value" required className={fieldClass}>{triggerValues.status_changed.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>;
     if (action === 'move_to_section') return <select name="action_value" required className={fieldClass} defaultValue=""><option value="">Choose a section</option>{sections.map((section) => <option key={section.id} value={section.id}>{section.name}</option>)}</select>;
+    if (action === 'move_to_project') return <select name="action_value" required className={fieldClass} defaultValue=""><option value="">Choose a project</option>{projects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>;
     if (action === 'set_due_in_days') return <Input name="action_value" type="number" min={0} max={365} required placeholder="Days" className="h-9 rounded-lg" />;
-    return <Input name="action_value" required placeholder="Comment text" className="h-9 rounded-lg" />;
+    if (action === 'add_comment') return <Input name="action_value" required placeholder="Comment text" className="h-9 rounded-lg" />;
+    if (action === 'add_subtask') return <Input name="action_value" required placeholder="Subtask name" className="h-9 rounded-lg" />;
+    return <p className="text-xs text-[#8b8c8d]">No details needed.</p>;
 }

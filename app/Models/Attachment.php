@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['workspace_id', 'task_id', 'uploader_id', 'disk', 'path', 'name', 'mime_type', 'size'])]
+#[Fillable(['workspace_id', 'task_id', 'uploader_id', 'disk', 'path', 'name', 'mime_type', 'size', 'asana_gid'])]
 class Attachment extends Model
 {
     public function task(): BelongsTo

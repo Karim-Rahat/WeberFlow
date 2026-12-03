@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Actions\RunAutomationRules;
+use App\Actions\SyncTaskCompletionSection;
 use App\Events\TaskChanged;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreTaskRequest;
@@ -13,7 +14,7 @@ use Illuminate\Support\Facades\Gate;
 
 class ProjectTaskController extends Controller
 {
-    public function store(StoreTaskRequest $request, Project $project, RunAutomationRules $runAutomationRules): TaskResource
+    public function store(StoreTaskRequest $request, Project $project, RunAutomationRules $runAutomationRules, SyncTaskCompletionSection $syncTaskCompletionSection): TaskResource
     {
         abort_unless($request->user()->current_workspace_id === $project->workspace_id, 404);
         Gate::authorize('update', $project);
@@ -33,6 +34,7 @@ class ProjectTaskController extends Controller
         $task->customFields()->sync($customFields);
 
         $task->activities()->create(['workspace_id' => $project->workspace_id, 'actor_id' => $request->user()->id, 'event' => 'task.created']);
+        $syncTaskCompletionSection->handle($task, ['status' => 'not_started', 'section_id' => null]);
         $runAutomationRules->handle($task, 'task_created');
         $task->refresh();
 

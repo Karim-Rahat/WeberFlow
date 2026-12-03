@@ -27,6 +27,7 @@ class ProjectResource extends JsonResource
                 'id' => $section->id,
                 'name' => $section->name,
                 'position' => $section->position,
+                'completes_tasks' => $section->completes_tasks,
             ])),
             'custom_fields' => $this->whenLoaded('customFields'),
             'forms' => $this->whenLoaded('forms'),

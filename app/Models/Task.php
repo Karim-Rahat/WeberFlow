@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['workspace_id', 'project_id', 'section_id', 'creator_id', 'assignee_id', 'parent_id', 'recurring_parent_id', 'type', 'title', 'description', 'status', 'approval_status', 'approval_decided_by', 'approval_decided_at', 'priority', 'start_date', 'due_date', 'estimated_minutes', 'is_milestone', 'recurrence', 'recurrence_interval', 'completed_at', 'due_reminder_sent_at', 'position'])]
+#[Fillable(['workspace_id', 'project_id', 'section_id', 'creator_id', 'assignee_id', 'parent_id', 'recurring_parent_id', 'type', 'title', 'description', 'status', 'approval_status', 'approval_decided_by', 'approval_decided_at', 'priority', 'start_date', 'due_date', 'estimated_minutes', 'is_milestone', 'recurrence', 'recurrence_interval', 'completed_at', 'due_reminder_sent_at', 'position', 'asana_gid'])]
 class Task extends Model
 {
     /** @use HasFactory<TaskFactory> */

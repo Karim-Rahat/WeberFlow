@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Actions\RunAutomationRules;
 use App\Events\TaskChanged;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreCommentRequest;
@@ -21,7 +22,7 @@ class TaskCommentController extends Controller
         return response()->json(['data' => $task->comments()->with('author:id,name')->get()]);
     }
 
-    public function store(StoreCommentRequest $request, Task $task): JsonResponse
+    public function store(StoreCommentRequest $request, Task $task, RunAutomationRules $runAutomationRules): JsonResponse
     {
         $this->authorizeTask($request, $task, 'comment');
         $comment = $task->comments()->create(['workspace_id' => $task->workspace_id, 'author_id' => $request->user()->id, 'body' => $request->string('body')->toString()]);
@@ -42,6 +43,7 @@ class TaskCommentController extends Controller
             $recipient->notify((new TaskCommented($comment->loadMissing(['task', 'author']), $mentioned->contains($recipient)))->afterCommit());
         });
 
+        $runAutomationRules->handle($task, 'comment_added');
         TaskChanged::dispatch($task, 'commented');
 
         return response()->json(['data' => $comment->load('author:id,name')], 201);

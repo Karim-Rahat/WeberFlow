@@ -81,6 +81,8 @@ Route::prefix('v1')->group(function (): void {
         Route::patch('/projects/{project}', [ProjectController::class, 'update'])->name('api.projects.update');
         Route::get('/projects/{project}/workload', [ProjectController::class, 'workload'])->name('api.projects.workload');
         Route::post('/projects/{project}/sections', [ProjectSectionController::class, 'store'])->name('api.project-sections.store');
+        Route::patch('/sections/{projectSection}', [ProjectSectionController::class, 'update'])->name('api.project-sections.update');
+        Route::delete('/sections/{projectSection}', [ProjectSectionController::class, 'destroy'])->name('api.project-sections.destroy');
         Route::get('/projects/{project}/messages', [ProjectMessageController::class, 'index'])->name('api.project-messages.index');
         Route::post('/projects/{project}/messages', [ProjectMessageController::class, 'store'])->name('api.project-messages.store');
         Route::delete('/projects/{project}/messages/{projectMessage}', [ProjectMessageController::class, 'destroy'])->name('api.project-messages.destroy');

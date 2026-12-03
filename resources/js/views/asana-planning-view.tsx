@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
-import { CalendarDays, Check, ChevronDown, ChevronRight, Filter, LayoutDashboard, List, MoreHorizontal, Pencil, Plus, Search, SlidersHorizontal, Star, Trash2, Users } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent, type ReactNode } from 'react';
+import { CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight, Filter, LayoutDashboard, List, MoreHorizontal, PanelLeftOpen, Pencil, Plus, Search, SlidersHorizontal, Star, Trash2, Users, X } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { useEcho } from '@laravel/echo-react';
@@ -16,7 +16,7 @@ type Project = Omit<ProjectDetails, 'tasks' | 'sections'> & {
     sections?: Section[];
 };
 
-type Section = { id: number; name: string; position: number };
+type Section = { id: number; name: string; position: number; completes_tasks?: boolean };
 
 const projectStatuses: { value: string; label: string; dot: string }[] = [
     { value: 'on_track', label: 'On track', dot: 'bg-[#00a88b]' },
@@ -54,6 +54,22 @@ export function AsanaPlanningView({ workspace, currentUserId, initialProjectId =
     const [query, setQuery] = useState('');
     const [notice, setNotice] = useState('');
     const [showNewProject, setShowNewProject] = useState(false);
+    const [projectDrawer, setProjectDrawer] = useState(false);
+
+    useEffect(() => {
+        if (!projectDrawer) {
+            return;
+        }
+
+        const close = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                setProjectDrawer(false);
+            }
+        };
+        window.addEventListener('keydown', close);
+
+        return () => window.removeEventListener('keydown', close);
+    }, [projectDrawer]);
     const [selectedTaskId, setSelectedTaskId] = useState<number | null>(null);
     const [openMenu, setOpenMenu] = useState<'filter' | 'sort' | 'group' | 'options' | 'data' | null>(null);
     const [filters, setFilters] = useState<Filters>({ status: 'all', priority: 'all', assignee: 'all', due: 'all' });
@@ -104,6 +120,7 @@ export function AsanaPlanningView({ workspace, currentUserId, initialProjectId =
     }
 
     async function openProject(project: Project, historyMode: 'push' | 'replace' | 'none' = 'push', taskId: number | null = null) {
+        setProjectDrawer(false);
         const { data } = await request<{ data: Project }>(`/api/v1/projects/${project.id}`);
         setSelected(data);
         setSelectedTaskId(taskId);
@@ -189,6 +206,17 @@ export function AsanaPlanningView({ workspace, currentUserId, initialProjectId =
         });
         await refreshProject();
         setNotice('Section added');
+    }
+
+    async function updateSection(sectionId: number, fields: Record<string, unknown>) {
+        await request(`/api/v1/sections/${sectionId}`, { method: 'PATCH', body: JSON.stringify(fields) });
+        await refreshProject();
+    }
+
+    async function deleteSection(sectionId: number) {
+        await request(`/api/v1/sections/${sectionId}`, { method: 'DELETE' });
+        await refreshProject();
+        setNotice('Section deleted');
     }
 
     async function updateTask(task: Task, fields: Record<string, unknown>) {
@@ -333,10 +361,11 @@ export function AsanaPlanningView({ workspace, currentUserId, initialProjectId =
 
     return <main className="min-h-[calc(100vh-4.25rem)] bg-white text-[#1e1f21] dark:bg-[#1e1f21] dark:text-[#f5f4f3]">
         <div className="grid min-h-[calc(100vh-4.25rem)] lg:grid-cols-[270px_minmax(0,1fr)]">
-            <aside className="border-r border-[#edeae9] bg-[#f7f5f4] dark:border-[#3d3e40] dark:bg-[#292a2c]">
+            {projectDrawer && <button aria-label="Close projects" className="fixed inset-0 z-40 bg-black/40 animate-fade-in lg:hidden" onClick={() => setProjectDrawer(false)} />}
+            <aside id="project-drawer" aria-label="Projects" className={`fixed inset-y-0 left-0 z-50 w-[86vw] max-w-[300px] min-w-0 overflow-y-auto overscroll-contain border-r border-[#edeae9] bg-[#f7f5f4] transition-transform duration-300 ease-out dark:border-[#3d3e40] dark:bg-[#292a2c] lg:sticky lg:top-17 lg:z-auto lg:h-[calc(100vh-4.25rem)] lg:w-auto lg:max-w-none lg:translate-x-0 lg:shadow-none lg:transition-none ${projectDrawer ? 'translate-x-0 shadow-2xl' : '-translate-x-full'}`}>
                 <div className="flex items-center justify-between border-b border-[#edeae9] px-4 py-4 dark:border-[#3d3e40]">
                     <div><p className="text-xs font-semibold text-[#6d6e6f] dark:text-[#a2a0a2]">Workspace</p><h2 className="font-semibold">{workspace.name}</h2></div>
-                    <Button size="icon" variant="ghost" aria-label="Create project" onClick={() => setShowNewProject(!showNewProject)}><Plus size={18} /></Button>
+                    <div className="flex items-center gap-1"><Button size="icon" variant="ghost" aria-label="Create project" onClick={() => setShowNewProject(!showNewProject)}><Plus size={18} /></Button><Button size="icon" variant="ghost" aria-label="Close projects" className="lg:hidden" onClick={() => setProjectDrawer(false)}><X size={18} /></Button></div>
                 </div>
                 {showNewProject && <form className="grid gap-2 border-b border-[#edeae9] p-3 dark:border-[#3d3e40]" onSubmit={createProject}>
                     <Input autoFocus name="name" required placeholder="Project name" className="h-9 rounded-lg" />
@@ -346,10 +375,10 @@ export function AsanaPlanningView({ workspace, currentUserId, initialProjectId =
                 </form>}
                 <div className="px-3 py-4">
                     <div className="mb-3 flex items-center justify-between px-2 text-xs font-semibold text-[#6d6e6f] dark:text-[#a2a0a2]"><span>Projects</span><MoreHorizontal size={16} /></div>
-                    <div className="grid gap-1">{projects.map((project, index) => <button key={project.id} onClick={() => openProject(project)} className={`flex items-center gap-3 rounded-lg px-2.5 py-2 text-left text-sm transition ${selected?.id === project.id ? 'bg-[#e8e5e4] font-semibold dark:bg-[#454447]' : 'hover:bg-[#eeeceb] dark:hover:bg-[#363638]'}`}>
+                    <div className="grid grid-cols-[minmax(0,1fr)] gap-1">{projects.map((project, index) => <button key={project.id} title={project.name} onClick={() => openProject(project)} className={`flex w-full min-w-0 items-center gap-3 rounded-lg px-2.5 py-2 text-left text-sm transition ${selected?.id === project.id ? 'bg-[#e8e5e4] font-semibold dark:bg-[#454447]' : 'hover:bg-[#eeeceb] dark:hover:bg-[#363638]'}`}>
                         <span className={`grid size-6 shrink-0 place-items-center rounded-md text-xs font-bold text-white ${['bg-[#f06a6a]', 'bg-[#a66dd4]', 'bg-[#4573d2]', 'bg-[#00a88b]'][index % 4]}`}>{project.name.slice(0, 1).toUpperCase()}</span>
                         <span className="min-w-0 flex-1 truncate">{project.name}</span>
-                        <span className="text-xs text-[#8b8c8d]">{project.tasks_count}</span>
+                        <span className="shrink-0 text-xs text-[#8b8c8d]">{project.tasks_count}</span>
                     </button>)}</div>
                     {projects.length === 0 && <button className="w-full rounded-lg border border-dashed border-[#c9c6c4] p-5 text-sm text-[#6d6e6f]" onClick={() => setShowNewProject(true)}>Create your first project</button>}
                 </div>
@@ -358,18 +387,18 @@ export function AsanaPlanningView({ workspace, currentUserId, initialProjectId =
             <section className="min-w-0">
                 {selected ? <>
                     <header className="border-b border-[#edeae9] dark:border-[#3d3e40]">
-                        <div className="flex flex-wrap items-center justify-between gap-4 px-6 pt-5">
-                            <div className="flex items-center gap-3"><span className="grid size-9 place-items-center rounded-lg bg-[#a66dd4] font-bold text-white">{selected.name.slice(0, 1).toUpperCase()}</span><h1 className="text-xl font-semibold">{selected.name}</h1><Star size={17} className="text-[#6d6e6f]" />{selected.privacy === 'private' && <span className="rounded bg-[#f1f0ef] px-1.5 py-0.5 text-[10px] font-bold uppercase text-[#6d6e6f] dark:bg-[#323234]">Private</span>}<div className="relative"><button onClick={() => setStatusMenu(!statusMenu)} className="flex items-center gap-1.5 rounded-md px-1.5 py-1 text-xs text-[#6d6e6f] hover:bg-[#eeeceb] dark:hover:bg-[#363638]"><span className={`size-2 rounded-full ${currentStatus.dot}`} />{currentStatus.label}</button>{statusMenu && <div className="absolute left-0 top-7 z-30 grid w-40 gap-0.5 rounded-xl border border-[#edeae9] bg-white p-1 shadow-lg animate-pop-in dark:border-[#3d3e40] dark:bg-[#1e1f21]">{projectStatuses.map((option) => <button key={option.value} onClick={() => void updateProject({ status: option.value })} className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs hover:bg-[#eeeceb] dark:hover:bg-[#363638]"><span className={`size-2 rounded-full ${option.dot}`} />{option.label}{selected.status === option.value && <Check size={12} className="ml-auto" />}</button>)}</div>}</div></div>
+                        <div className="flex flex-wrap items-center justify-between gap-4 px-4 pt-5 sm:px-6">
+                            <div className="flex min-w-0 max-w-full items-center gap-3"><Button size="icon" variant="ghost" aria-label="Show projects" aria-controls="project-drawer" aria-expanded={projectDrawer} className="-ml-2 shrink-0 lg:hidden" onClick={() => setProjectDrawer(true)}><PanelLeftOpen size={20} /></Button><span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[#a66dd4] font-bold text-white">{selected.name.slice(0, 1).toUpperCase()}</span><h1 title={selected.name} className="min-w-0 truncate text-xl font-semibold">{selected.name}</h1><Star size={17} className="shrink-0 text-[#6d6e6f]" />{selected.privacy === 'private' && <span className="rounded bg-[#f1f0ef] px-1.5 py-0.5 text-[10px] font-bold uppercase text-[#6d6e6f] dark:bg-[#323234]">Private</span>}<div className="relative shrink-0"><button onClick={() => setStatusMenu(!statusMenu)} className="flex items-center gap-1.5 whitespace-nowrap rounded-md px-1.5 py-1 text-xs text-[#6d6e6f] hover:bg-[#eeeceb] dark:hover:bg-[#363638]"><span className={`size-2 rounded-full ${currentStatus.dot}`} />{currentStatus.label}</button>{statusMenu && <div className="absolute left-0 top-7 z-30 grid w-40 gap-0.5 rounded-xl border border-[#edeae9] bg-white p-1 shadow-lg animate-pop-in dark:border-[#3d3e40] dark:bg-[#1e1f21]">{projectStatuses.map((option) => <button key={option.value} onClick={() => void updateProject({ status: option.value })} className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs hover:bg-[#eeeceb] dark:hover:bg-[#363638]"><span className={`size-2 rounded-full ${option.dot}`} />{option.label}{selected.status === option.value && <Check size={12} className="ml-auto" />}</button>)}</div>}</div></div>
                             <div className="flex items-center gap-2"><button className="flex -space-x-2" aria-label="Project members" onClick={() => setView('overview')}>{(selected.members ?? []).slice(0, 4).map((member, index) => <span key={member.id} title={member.name} className={`grid size-7 place-items-center rounded-full border-2 border-white text-[10px] font-bold text-white dark:border-[#1e1f21] ${['bg-[#4573d2]', 'bg-[#00a88b]', 'bg-[#a66dd4]', 'bg-[#f06a6a]'][index % 4]}`}>{initials(member.name)}</span>)}{(selected.members ?? []).length === 0 && <span className="grid size-7 place-items-center rounded-full border-2 border-white bg-[#4573d2] text-[10px] font-bold text-white dark:border-[#1e1f21]">{initials(workspace.name)}</span>}</button><Button size="sm" variant="ghost" aria-label="Edit project" onClick={() => setEditingProject(true)}><Pencil size={15} /></Button><Button size="sm" onClick={shareProject}>Share</Button><Button size="sm" variant="outline" onClick={() => setOpenMenu(openMenu === 'options' ? null : 'options')}><SlidersHorizontal size={14} />Customize</Button></div>
                         </div>
-                        <nav className="mt-3 flex gap-1 overflow-x-auto px-5">{views.map((item) => <button key={item.id} onClick={() => setView(item.id)} className={`border-b-2 px-3 py-3 text-sm font-semibold ${view === item.id ? 'border-[#4573d2] text-[#4573d2]' : 'border-transparent text-[#6d6e6f] hover:text-[#1e1f21] dark:hover:text-white'}`}>{item.label}</button>)}</nav>
+                        <nav className="mt-3 flex gap-1 overflow-x-auto px-3 sm:px-5">{views.map((item) => <button key={item.id} onClick={() => setView(item.id)} className={`shrink-0 border-b-2 px-3 py-3 text-sm font-semibold ${view === item.id ? 'border-[#4573d2] text-[#4573d2]' : 'border-transparent text-[#6d6e6f] hover:text-[#1e1f21] dark:hover:text-white'}`}>{item.label}</button>)}</nav>
                     </header>
 
                     {notice && <div className="mx-6 mt-4 flex items-center gap-2 rounded-lg bg-[#e8f7f2] px-3 py-2 text-sm text-[#147d64] dark:bg-[#163c33] dark:text-[#6ee7c5]"><Check size={15} />{notice}</div>}
                     {view === 'overview' && <ProjectOverview project={selected} members={members} canManage={canManageProject} onChanged={refreshProject} />}
                     {view === 'messages' && <ProjectMessages project={selected} />}
-                    {view === 'rules' && <ProjectRules project={selected} members={members} canManage={canManageProject} />}
-                    {taskViews.includes(view) && <><div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#edeae9] px-6 py-3 dark:border-[#3d3e40]">
+                    {view === 'rules' && <ProjectRules project={selected} members={members} canManage={canManageProject} projects={projects.filter((project) => project.id !== selected.id)} />}
+                    {taskViews.includes(view) && <><div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#edeae9] px-4 py-3 sm:px-6 dark:border-[#3d3e40]">
                         <InlineAddTask onCreate={(title) => createTask(title)} compact />
                         <div className="flex flex-wrap items-center gap-1 text-sm text-[#6d6e6f]">
                             <ToolbarMenu open={openMenu === 'filter'} button={<ToolbarButton active={activeFilterCount > 0} icon={<Filter size={15} />} label={`Filter${activeFilterCount ? ` (${activeFilterCount})` : ''}`} onClick={() => setOpenMenu(openMenu === 'filter' ? null : 'filter')} />}>
@@ -414,13 +443,13 @@ export function AsanaPlanningView({ workspace, currentUserId, initialProjectId =
                     </div>
 
                     <div className="overflow-x-auto">
-                        {view === 'list' && <TaskList tasks={filteredTasks} members={members} groupBy={groupBy} options={listOptions} sections={selected.sections ?? []} onOpen={openTask} onCreate={createTask} onCreateSection={createSection} onUpdate={updateTask} />}
-                        {view === 'board' && <TaskBoard tasks={filteredTasks} onOpen={openTask} />}
+                        {view === 'list' && <TaskList tasks={filteredTasks} members={members} groupBy={groupBy} options={listOptions} sections={selected.sections ?? []} onOpen={openTask} onCreate={createTask} onCreateSection={createSection} onUpdate={updateTask} onUpdateSection={updateSection} onDeleteSection={deleteSection} />}
+                        {view === 'board' && <TaskBoard tasks={filteredTasks} sections={selected.sections ?? []} onOpen={openTask} onUpdate={updateTask} onCreate={createTask} />}
                         {view === 'timeline' && <TaskTimeline tasks={filteredTasks} onOpen={openTask} />}
                         {view === 'calendar' && <TaskCalendar tasks={filteredTasks} onOpen={openTask} />}
                         {view === 'dashboard' && <ProjectDashboard tasks={filteredTasks} />}
                     </div></>}
-                </> : <div className="grid min-h-[70vh] place-items-center p-8 text-center"><div><List className="mx-auto text-[#a2a0a2]" size={44} /><h2 className="mt-4 text-xl font-semibold">Select a project</h2><p className="mt-2 text-sm text-[#6d6e6f]">Choose a project from the sidebar or create a new one.</p></div></div>}
+                </> : <div className="grid min-h-[70vh] place-items-center p-8 text-center"><div><List className="mx-auto text-[#a2a0a2]" size={44} /><h2 className="mt-4 text-xl font-semibold">Select a project</h2><p className="mt-2 text-sm text-[#6d6e6f]">Choose a project from the sidebar or create a new one.</p><Button className="mt-5 lg:hidden" onClick={() => setProjectDrawer(true)}><PanelLeftOpen size={16} />Browse projects</Button></div></div>}
             </section>
         </div>
         {selectedTaskId && selected && <AsanaTaskDetail taskId={selectedTaskId} projectId={selected.id} workspace={workspace} onClose={closeTask} onChanged={refreshProject} />}
@@ -466,19 +495,116 @@ function ProjectSettingsModal({ project, onClose, onSave }: { project: Project; 
     </div>;
 }
 
-function TaskList({ tasks, members, groupBy, options, sections, onOpen, onCreate, onCreateSection, onUpdate }: { tasks: Task[]; members: Member[]; groupBy: GroupBy; options: ListOptions; sections: Section[]; onOpen: (id: number) => void; onCreate: (title: string, isMilestone?: boolean, sectionId?: number | null) => Promise<void>; onCreateSection: (name: string) => Promise<void>; onUpdate: (task: Task, fields: Record<string, unknown>) => Promise<void> }) {
+function TaskList({ tasks, members, groupBy, options, sections, onOpen, onCreate, onCreateSection, onUpdate, onUpdateSection, onDeleteSection }: { tasks: Task[]; members: Member[]; groupBy: GroupBy; options: ListOptions; sections: Section[]; onOpen: (id: number) => void; onCreate: (title: string, isMilestone?: boolean, sectionId?: number | null) => Promise<void>; onCreateSection: (name: string) => Promise<void>; onUpdate: (task: Task, fields: Record<string, unknown>) => Promise<void>; onUpdateSection: (sectionId: number, fields: Record<string, unknown>) => Promise<void>; onDeleteSection: (sectionId: number) => Promise<void> }) {
     const groups = taskGroups(tasks, groupBy, sections);
     const columns = ['minmax(320px,1fr)', options.assignee && '170px', options.dueDate && '130px', options.priority && '120px', options.status && '140px'].filter(Boolean).join(' ');
+    const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
+    const drag = useTaskDrop(tasks, onUpdate);
+    const bySection = groupBy === 'section';
 
-    return <div className="min-w-[760px] px-6 pb-12">
+    function toggle(key: string) {
+        setCollapsed((current) => {
+            const next = new Set(current);
+            if (next.has(key)) {
+                next.delete(key);
+            } else {
+                next.add(key);
+            }
+            return next;
+        });
+    }
+
+    return <div className="min-w-[760px] px-4 pb-12 sm:px-6">
         <div className="grid border-b border-[#edeae9] text-xs text-[#6d6e6f] dark:border-[#3d3e40]" style={{ gridTemplateColumns: columns }}><span className="px-2 py-3">Name</span>{options.assignee && <span className="border-l border-[#edeae9] px-3 py-3 dark:border-[#3d3e40]">Assignee</span>}{options.dueDate && <span className="border-l border-[#edeae9] px-3 py-3 dark:border-[#3d3e40]">Due date</span>}{options.priority && <span className="border-l border-[#edeae9] px-3 py-3 dark:border-[#3d3e40]">Priority</span>}{options.status && <span className="border-l border-[#edeae9] px-3 py-3 dark:border-[#3d3e40]">Task progress</span>}</div>
-        {groups.map((group) => <section key={group.title} className="pt-4 stagger-children"><h2 className="flex items-center gap-2 px-2 py-2 font-semibold"><ChevronDown size={16} />{group.title}<span className="text-xs font-normal text-[#8b8c8d]">{group.tasks.length}</span></h2>
-            {group.tasks.map((task) => <TaskRow key={task.id} task={task} members={members} options={options} columns={columns} onOpen={onOpen} onUpdate={onUpdate} />)}
-            {groupBy === 'section' && <InlineAddTask onCreate={(title) => onCreate(title, false, group.sectionId)} />}
-        </section>)}
+        {groups.map((group) => {
+            const key = String(group.sectionId ?? group.title);
+            const section = sections.find((item) => item.id === group.sectionId);
+            const isCollapsed = collapsed.has(key);
+
+            return <section key={key} className={`mt-4 rounded-lg transition-colors ${drag.over === group.sectionId && bySection ? 'bg-[#eef3fb] ring-1 ring-[#4573d2]/40 dark:bg-[#24324a]' : ''}`} {...(bySection && group.sectionId ? drag.target(group.sectionId) : {})}>
+                <SectionHeader title={group.title} count={group.tasks.length} collapsed={isCollapsed} onToggle={() => toggle(key)} section={bySection ? section : undefined} onUpdate={onUpdateSection} onDelete={onDeleteSection} />
+                {!isCollapsed && <div className="stagger-children">
+                    {group.tasks.map((task) => <TaskRow key={task.id} task={task} members={members} options={options} columns={columns} onOpen={onOpen} onUpdate={onUpdate} draggable={bySection} />)}
+                    {bySection && <InlineAddTask onCreate={(title) => onCreate(title, false, group.sectionId)} />}
+                </div>}
+            </section>;
+        })}
         {groups.length === 0 && <div className="grid min-h-44 place-items-center text-sm text-[#8b8c8d]">No tasks match these filters.</div>}
-        {groupBy !== 'section' && <InlineAddTask onCreate={onCreate} />}
-        {groupBy === 'section' && <AddSection onAdd={onCreateSection} />}
+        {!bySection && <InlineAddTask onCreate={onCreate} />}
+        {bySection && <AddSection onAdd={onCreateSection} />}
+    </div>;
+}
+
+/**
+ * Drag a task onto a section to move it there; dropping into a "marks complete" section completes it.
+ */
+function useTaskDrop(tasks: Task[], onUpdate: (task: Task, fields: Record<string, unknown>) => Promise<void>) {
+    const [over, setOver] = useState<number | null>(null);
+
+    return {
+        over,
+        target: (sectionId: number) => ({
+            onDragOver: (event: DragEvent<HTMLElement>) => {
+                if (event.dataTransfer.types.includes('text/weberflow-task')) {
+                    event.preventDefault();
+                    event.dataTransfer.dropEffect = 'move';
+                    setOver(sectionId);
+                }
+            },
+            onDragLeave: (event: DragEvent<HTMLElement>) => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                    setOver(null);
+                }
+            },
+            onDrop: (event: DragEvent<HTMLElement>) => {
+                event.preventDefault();
+                setOver(null);
+                const task = tasks.find((item) => String(item.id) === event.dataTransfer.getData('text/weberflow-task'));
+
+                if (task && task.section_id !== sectionId) {
+                    void onUpdate(task, { section_id: sectionId });
+                }
+            },
+        }),
+    };
+}
+
+function startTaskDrag(event: DragEvent<HTMLElement>, task: Task) {
+    event.dataTransfer.setData('text/weberflow-task', String(task.id));
+    event.dataTransfer.effectAllowed = 'move';
+}
+
+function SectionHeader({ title, count, collapsed, onToggle, section, onUpdate, onDelete }: { title: string; count: number; collapsed: boolean; onToggle: () => void; section?: Section; onUpdate: (sectionId: number, fields: Record<string, unknown>) => Promise<void>; onDelete: (sectionId: number) => Promise<void> }) {
+    const [menu, setMenu] = useState(false);
+    const [renaming, setRenaming] = useState(false);
+    const [name, setName] = useState(title);
+    const menuItem = 'flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs hover:bg-[#f1f0ef] dark:hover:bg-[#363638]';
+
+    async function rename(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        setRenaming(false);
+
+        if (section && name.trim() && name.trim() !== section.name) {
+            await onUpdate(section.id, { name: name.trim() });
+        }
+    }
+
+    return <div className="group/section relative flex min-h-11 items-center gap-2 px-2 py-1.5">
+        <button aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${title}`} aria-expanded={!collapsed} onClick={onToggle} className="rounded p-0.5 text-[#6d6e6f] hover:bg-[#eeeceb] dark:hover:bg-[#363638]">{collapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}</button>
+        {renaming
+            ? <form onSubmit={rename}><input autoFocus aria-label="Section name" value={name} onChange={(event) => setName(event.target.value)} onBlur={() => setRenaming(false)} onKeyDown={(event) => { if (event.key === 'Escape') setRenaming(false); }} className="h-8 w-64 max-w-full rounded-md border border-[#4573d2] bg-transparent px-2 font-semibold outline-none" /></form>
+            : <h2 className="truncate font-semibold" onDoubleClick={() => { if (section) { setName(section.name); setRenaming(true); } }}>{title}</h2>}
+        <span className="text-xs text-[#8b8c8d]">{count}</span>
+        {section?.completes_tasks && <span title="Tasks moved here are marked complete, and completed tasks move here" className="flex shrink-0 items-center gap-1 rounded-full bg-[#e8f7f2] px-2 py-0.5 text-[11px] font-semibold text-[#147d64] dark:bg-[#163c33] dark:text-[#6ee7c5]"><CheckCircle2 size={12} />Marks complete</span>}
+        {section && <button aria-label={`Section options for ${title}`} onClick={() => setMenu(!menu)} className="rounded p-1 text-[#8b8c8d] opacity-0 transition hover:bg-[#eeeceb] focus:opacity-100 group-hover/section:opacity-100 dark:hover:bg-[#363638]"><MoreHorizontal size={15} /></button>}
+        {menu && section && <>
+            <button aria-hidden tabIndex={-1} className="fixed inset-0 z-20 cursor-default" onClick={() => setMenu(false)} />
+            <div className="absolute left-8 top-10 z-30 grid w-72 gap-0.5 rounded-xl border border-[#edeae9] bg-white p-1 shadow-lg animate-pop-in dark:border-[#3d3e40] dark:bg-[#1e1f21]">
+                <button className={menuItem} onClick={() => { setMenu(false); setName(section.name); setRenaming(true); }}><Pencil size={13} />Rename section</button>
+                <button className={menuItem} onClick={() => { setMenu(false); void onUpdate(section.id, { completes_tasks: !section.completes_tasks }); }}><CheckCircle2 size={13} />{section.completes_tasks ? 'Stop marking tasks complete here' : 'Mark tasks complete when moved here'}</button>
+                <button className={`${menuItem} text-[#c53b3b]`} onClick={() => { setMenu(false); if (window.confirm(`Delete the "${section.name}" section? Its tasks move to another section.`)) { void onDelete(section.id); } }}><Trash2 size={13} />Delete section</button>
+            </div>
+        </>}
     </div>;
 }
 
@@ -503,8 +629,8 @@ function AddSection({ onAdd }: { onAdd: (name: string) => Promise<void> }) {
     return <form onSubmit={submit} className="mt-4 flex items-center gap-2 px-2"><Input autoFocus value={name} onChange={(event) => setName(event.target.value)} placeholder="Section name" className="h-9 w-72 rounded-lg" /><Button type="submit" size="sm" className="whitespace-nowrap">Add section</Button><Button type="button" size="sm" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button></form>;
 }
 
-function TaskRow({ task, members, options, columns, onOpen, onUpdate }: { task: Task; members: Member[]; options: ListOptions; columns: string; onOpen: (id: number) => void; onUpdate: (task: Task, fields: Record<string, unknown>) => Promise<void> }) {
-    return <div className="group grid border-b border-[#edeae9] text-sm hover:bg-[#f9f8f8] dark:border-[#3d3e40] dark:hover:bg-[#28282a]" style={{ gridTemplateColumns: columns }}>
+function TaskRow({ task, members, options, columns, onOpen, onUpdate, draggable = false }: { task: Task; members: Member[]; options: ListOptions; columns: string; onOpen: (id: number) => void; onUpdate: (task: Task, fields: Record<string, unknown>) => Promise<void>; draggable?: boolean }) {
+    return <div draggable={draggable} onDragStart={draggable ? (event) => startTaskDrag(event, task) : undefined} className="group grid border-b border-[#edeae9] text-sm hover:bg-[#f9f8f8] dark:border-[#3d3e40] dark:hover:bg-[#28282a]" style={{ gridTemplateColumns: columns }}>
         <div onClick={() => onOpen(task.id)} className={`flex min-w-0 cursor-pointer items-center gap-3 px-7 ${options.compact ? 'py-1' : 'py-2'} hover:bg-[#f7f5f4] dark:hover:bg-[#292a2c]`}><button aria-label={`${task.status === 'complete' ? 'Reopen' : 'Complete'} ${task.title}`} onClick={(event) => { event.stopPropagation(); void onUpdate(task, { status: task.status === 'complete' ? 'not_started' : 'complete' }); }} className={`grid size-4 shrink-0 place-items-center rounded-full border ${task.status === 'complete' ? 'border-[#00a88b] bg-[#00a88b] text-white' : 'border-[#8b8c8d] hover:border-[#00a88b] hover:text-[#00a88b]'}`}>{task.status === 'complete' && <Check size={11} />}</button><button onClick={(event) => { event.stopPropagation(); onOpen(task.id); }} className="min-w-0 truncate text-left">{task.title}</button></div>
         {options.assignee && <div className="flex items-center border-l border-[#edeae9] px-2 dark:border-[#3d3e40]"><select aria-label={`Assignee for ${task.title}`} value={task.assignee?.id ?? ''} onChange={(event) => onUpdate(task, { assignee_id: event.target.value ? Number(event.target.value) : null })} className="w-full bg-transparent py-1 text-xs outline-none"><option value="">Unassigned</option>{members.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}</select></div>}
         {options.dueDate && <div className="flex items-center border-l border-[#edeae9] px-2 dark:border-[#3d3e40]"><input aria-label={`Due date for ${task.title}`} type="date" value={task.due_date ?? ''} onChange={(event) => onUpdate(task, { due_date: event.target.value || null })} className="w-full bg-transparent text-xs text-[#6d6e6f] outline-none" /></div>}
@@ -531,8 +657,24 @@ function InlineAddTask({ onCreate, compact = false }: { onCreate: (title: string
     return <form onSubmit={submit} className={`flex items-center gap-2 ${compact ? '' : 'px-7 py-1.5'}`}><Input autoFocus value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Task name" className="h-8 w-72 rounded-lg" /><Button type="submit" size="sm">Add</Button><Button type="button" size="sm" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button></form>;
 }
 
-function TaskBoard({ tasks, onOpen }: { tasks: Task[]; onOpen: (id: number) => void }) {
-    return <div className="grid min-w-[760px] grid-cols-4 gap-4 p-6 stagger-children">{['not_started', 'in_progress', 'blocked', 'complete'].map((status) => <section key={status} className="rounded-xl bg-[#f7f5f4] p-3 dark:bg-[#292a2c]"><h2 className="mb-3 text-sm font-semibold capitalize">{status.replaceAll('_', ' ')}</h2><div className="grid gap-2 stagger-children">{tasks.filter((task) => task.status === status).map((task) => <button key={task.id} onClick={() => onOpen(task.id)} className="rounded-lg border border-[#edeae9] bg-white p-3 text-left text-sm shadow-sm dark:border-[#3d3e40] dark:bg-[#1e1f21]">{task.title}</button>)}</div></section>)}</div>;
+function TaskBoard({ tasks, sections, onOpen, onUpdate, onCreate }: { tasks: Task[]; sections: Section[]; onOpen: (id: number) => void; onUpdate: (task: Task, fields: Record<string, unknown>) => Promise<void>; onCreate: (title: string, isMilestone?: boolean, sectionId?: number | null) => Promise<void> }) {
+    const drag = useTaskDrop(tasks, onUpdate);
+    const columns = sections.length > 0
+        ? sections.map((section) => ({ key: String(section.id), title: section.name, section, tasks: tasks.filter((task) => task.section_id === section.id) }))
+        : [{ key: 'all', title: 'Tasks', section: undefined, tasks }];
+
+    return <div className="flex min-h-[60vh] items-start gap-4 overflow-x-auto p-4 sm:p-6">
+        {columns.map((column) => <section key={column.key} className={`flex max-h-[calc(100vh-15rem)] w-72 shrink-0 flex-col rounded-xl bg-[#f7f5f4] transition-colors dark:bg-[#292a2c] ${column.section && drag.over === column.section.id ? 'ring-2 ring-[#4573d2]/50' : ''}`} {...(column.section ? drag.target(column.section.id) : {})}>
+            <h2 className="flex items-center gap-2 px-3 pt-3 pb-2 text-sm font-semibold"><span className="truncate">{column.title}</span><span className="text-xs font-normal text-[#8b8c8d]">{column.tasks.length}</span>{column.section?.completes_tasks && <span title="Tasks moved here are marked complete"><CheckCircle2 size={14} className="text-[#00a88b]" /></span>}</h2>
+            <div className="grid gap-2 overflow-y-auto px-3 pb-2">
+                {column.tasks.map((task) => <article key={task.id} draggable onDragStart={(event) => startTaskDrag(event, task)} onClick={() => onOpen(task.id)} className="cursor-grab rounded-lg border border-[#edeae9] bg-white p-3 text-sm shadow-sm transition hover:border-[#cfcbca] active:cursor-grabbing dark:border-[#3d3e40] dark:bg-[#1e1f21]">
+                    <div className="flex items-start gap-2"><button aria-label={`${task.status === 'complete' ? 'Reopen' : 'Complete'} ${task.title}`} onClick={(event) => { event.stopPropagation(); void onUpdate(task, { status: task.status === 'complete' ? 'not_started' : 'complete' }); }} className={`mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border ${task.status === 'complete' ? 'border-[#00a88b] bg-[#00a88b] text-white' : 'border-[#8b8c8d] hover:border-[#00a88b]'}`}>{task.status === 'complete' && <Check size={11} />}</button><span className={`min-w-0 break-words ${task.status === 'complete' ? 'text-[#8b8c8d]' : ''}`}>{task.title}</span></div>
+                    {(task.assignee || task.due_date) && <div className="mt-2 flex items-center justify-between gap-2 pl-6 text-xs text-[#6d6e6f]"><span className="truncate">{task.assignee?.name ?? ''}</span>{task.due_date && <span className="shrink-0">{task.due_date}</span>}</div>}
+                </article>)}
+            </div>
+            <div className="px-1 pb-2"><InlineAddTask onCreate={(title) => onCreate(title, false, column.section?.id ?? null)} /></div>
+        </section>)}
+    </div>;
 }
 
 function TaskTimeline({ tasks, onOpen }: { tasks: Task[]; onOpen: (id: number) => void }) {
