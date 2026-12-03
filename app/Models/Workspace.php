@@ -55,11 +55,6 @@ class Workspace extends Model
         return $this->hasMany(Goal::class);
     }
 
-    public function messages(): HasMany
-    {
-        return $this->hasMany(Message::class)->latest();
-    }
-
     public function savedReports(): HasMany
     {
         return $this->hasMany(SavedReport::class)->latest();

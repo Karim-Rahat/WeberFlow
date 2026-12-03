@@ -64,9 +64,9 @@ class Project extends Model
         return $this->morphMany(StatusUpdate::class, 'subject')->latest();
     }
 
-    public function messages(): HasMany
+    public function projectMessages(): HasMany
     {
-        return $this->hasMany(Message::class)->latest();
+        return $this->hasMany(ProjectMessage::class)->latest();
     }
 
     public function automationRules(): HasMany

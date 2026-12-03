@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreProjectRequest;
+use App\Http\Requests\UpdateProjectRequest;
 use App\Http\Resources\ProjectResource;
 use App\Models\Project;
 use App\Models\Workspace;
@@ -11,7 +12,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Validation\Rule;
 
 class ProjectController extends Controller
 {
@@ -47,28 +47,24 @@ class ProjectController extends Controller
 
         return new ProjectResource($project->load([
             'tasks' => fn ($query) => $query->with(['assignee', 'predecessors.assignee', 'customFields']),
+            'sections',
             'customFields',
             'forms',
             'members',
             'statusUpdates',
-            'sections',
         ])->loadCount('tasks'));
     }
 
-    public function update(Request $request, Project $project): ProjectResource
+    public function update(UpdateProjectRequest $request, Project $project): ProjectResource
     {
         $this->ensureCurrentWorkspace($request, $project);
-        Gate::authorize('manage', $project);
-        $validated = $request->validate([
-            'name' => ['sometimes', 'required', 'string', 'max:120'],
-            'description' => ['nullable', 'string', 'max:5000'],
-            'status' => ['sometimes', Rule::in(['on_track', 'at_risk', 'off_track', 'complete'])],
-            'privacy' => ['sometimes', Rule::in(['workspace', 'private'])],
-            'team_id' => ['nullable', Rule::exists('teams', 'id')->where('workspace_id', $project->workspace_id)],
-            'start_date' => ['nullable', 'date'],
-            'due_date' => ['nullable', 'date'],
-        ]);
-        $project->update($validated);
+        Gate::authorize('update', $project);
+
+        if ($request->hasAny(['privacy', 'team_id'])) {
+            Gate::authorize('manage', $project);
+        }
+
+        $project->update($request->safe()->only(['name', 'description', 'status', 'start_date', 'due_date', 'privacy', 'team_id']));
 
         return new ProjectResource($project->load(['members', 'statusUpdates'])->loadCount('tasks'));
     }

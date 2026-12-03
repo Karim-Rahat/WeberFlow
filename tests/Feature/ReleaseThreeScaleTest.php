@@ -101,16 +101,18 @@ class ReleaseThreeScaleTest extends TestCase
         $this->actingAs($owner)->getJson("/api/v1/projects/{$project->id}/status-updates")->assertOk()->assertJsonCount(1, 'data');
     }
 
-    public function test_messages_for_private_projects_are_hidden_from_outsiders(): void
+    public function test_project_message_board_respects_privacy_and_viewer_role(): void
     {
         [$owner, $member] = $this->workspaceWithMember();
         $private = $this->createProject($owner, ['privacy' => 'private']);
-        $workspaceId = $owner->current_workspace_id;
 
-        $this->actingAs($owner)->postJson("/api/v1/workspaces/{$workspaceId}/messages", ['title' => 'Kickoff', 'body' => 'Welcome all'])->assertCreated();
-        $this->actingAs($owner)->postJson("/api/v1/workspaces/{$workspaceId}/messages", ['title' => 'Secret', 'body' => 'Private plan', 'project_id' => $private->id])->assertCreated();
+        $this->actingAs($owner)->postJson("/api/v1/projects/{$private->id}/messages", ['body' => 'Private plan'])->assertCreated();
+        $this->actingAs($member)->getJson("/api/v1/projects/{$private->id}/messages")->assertForbidden();
 
-        $this->actingAs($member)->getJson("/api/v1/workspaces/{$workspaceId}/messages")->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.title', 'Kickoff');
+        $private->members()->attach($member->id, ['role' => 'viewer']);
+
+        $this->actingAs($member)->getJson("/api/v1/projects/{$private->id}/messages")->assertOk()->assertJsonCount(1, 'data');
+        $this->actingAs($member)->postJson("/api/v1/projects/{$private->id}/messages", ['body' => 'Can I post?'])->assertForbidden();
     }
 
     public function test_portfolio_reports_progress_of_its_projects(): void

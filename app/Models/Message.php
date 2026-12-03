@@ -2,25 +2,35 @@
 
 namespace App\Models;
 
+use Database\Factories\MessageFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['workspace_id', 'team_id', 'project_id', 'author_id', 'title', 'body'])]
+#[Fillable(['workspace_id', 'sender_id', 'recipient_id', 'body', 'image_path', 'image_name', 'image_mime', 'image_size', 'read_at'])]
 class Message extends Model
 {
-    public function author(): BelongsTo
+    /** @use HasFactory<MessageFactory> */
+    use HasFactory;
+
+    public function workspace(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'author_id');
+        return $this->belongsTo(Workspace::class);
     }
 
-    public function team(): BelongsTo
+    public function sender(): BelongsTo
     {
-        return $this->belongsTo(Team::class);
+        return $this->belongsTo(User::class, 'sender_id');
     }
 
-    public function project(): BelongsTo
+    public function recipient(): BelongsTo
     {
-        return $this->belongsTo(Project::class);
+        return $this->belongsTo(User::class, 'recipient_id');
+    }
+
+    protected function casts(): array
+    {
+        return ['read_at' => 'datetime'];
     }
 }

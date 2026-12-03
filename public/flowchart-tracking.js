@@ -9,6 +9,8 @@
     'Projects',
     'Tasks & subtasks',
     'Flexible views',
+    'People & teams',
+    'Permissions',
     'Comments & mentions',
     'Files & activity',
     'Inbox',
@@ -18,6 +20,7 @@
     'Timeline & dependency',
     'Custom workflows',
     'Workload',
+    'Direct messages',
     'Dashboards',
     'Reporting',
     'Portfolios & goals',
@@ -36,14 +39,14 @@
   function addSummary() {
     if (document.querySelector('.completion-summary')) return;
 
-    const target = document.querySelector('.flow-toolbar, .legend, .flowchart');
+    const target = document.querySelector('.flow-toolbar, .legend, .controls, .flowchart, .hero');
     if (!target) return;
 
     const summary = document.createElement('div');
     summary.className = 'completion-summary';
     summary.innerHTML = `
       <strong>✓ Releases 0, 1, 2, and 3 complete</strong>
-      <span>${completedCapabilities.size} roadmap capabilities + platform admin delivered · ${completedReleases['Release 3']}</span>
+      <span>${completedCapabilities.size} roadmap capabilities + platform admin, direct messaging, saved views, CSV import/export and real-time sync delivered · ${completedReleases['Release 3']}</span>
     `;
     target.insertAdjacentElement('afterend', summary);
     summary.insertAdjacentHTML('beforeend', '<span>Next: Release 4 · Enterprise</span>');

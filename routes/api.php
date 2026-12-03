@@ -22,10 +22,14 @@ use App\Http\Controllers\Api\V1\ProjectController;
 use App\Http\Controllers\Api\V1\ProjectCustomFieldController;
 use App\Http\Controllers\Api\V1\ProjectFormController;
 use App\Http\Controllers\Api\V1\ProjectMemberController;
+use App\Http\Controllers\Api\V1\ProjectMessageController;
 use App\Http\Controllers\Api\V1\ProjectSectionController;
 use App\Http\Controllers\Api\V1\ProjectTaskController;
+use App\Http\Controllers\Api\V1\ProjectTaskCsvController;
 use App\Http\Controllers\Api\V1\ProjectTemplateController;
 use App\Http\Controllers\Api\V1\ReportController;
+use App\Http\Controllers\Api\V1\SavedSearchController;
+use App\Http\Controllers\Api\V1\SearchController;
 use App\Http\Controllers\Api\V1\StatusUpdateController;
 use App\Http\Controllers\Api\V1\TaskApprovalController;
 use App\Http\Controllers\Api\V1\TaskAttachmentController;
@@ -50,6 +54,10 @@ Route::prefix('v1')->group(function (): void {
         Route::delete('/auth/session', [SessionController::class, 'destroy'])->name('api.auth.logout');
         Route::get('/me', [ProfileController::class, 'show'])->name('api.profile.show');
         Route::patch('/me', [ProfileController::class, 'update'])->name('api.profile.update');
+        Route::get('/search', SearchController::class)->name('api.search');
+        Route::get('/saved-searches', [SavedSearchController::class, 'index'])->name('api.saved-searches.index');
+        Route::post('/saved-searches', [SavedSearchController::class, 'store'])->name('api.saved-searches.store');
+        Route::delete('/saved-searches/{savedSearch}', [SavedSearchController::class, 'destroy'])->name('api.saved-searches.destroy');
 
         Route::get('/email/verify/{id}/{hash}', VerifyEmailController::class)
             ->middleware('signed')
@@ -70,9 +78,15 @@ Route::prefix('v1')->group(function (): void {
         Route::get('/workspaces/{workspace}/projects', [ProjectController::class, 'index'])->name('api.projects.index');
         Route::post('/workspaces/{workspace}/projects', [ProjectController::class, 'store'])->name('api.projects.store');
         Route::get('/projects/{project}', [ProjectController::class, 'show'])->name('api.projects.show');
+        Route::patch('/projects/{project}', [ProjectController::class, 'update'])->name('api.projects.update');
         Route::get('/projects/{project}/workload', [ProjectController::class, 'workload'])->name('api.projects.workload');
         Route::post('/projects/{project}/sections', [ProjectSectionController::class, 'store'])->name('api.project-sections.store');
+        Route::get('/projects/{project}/messages', [ProjectMessageController::class, 'index'])->name('api.project-messages.index');
+        Route::post('/projects/{project}/messages', [ProjectMessageController::class, 'store'])->name('api.project-messages.store');
+        Route::delete('/projects/{project}/messages/{projectMessage}', [ProjectMessageController::class, 'destroy'])->name('api.project-messages.destroy');
         Route::post('/projects/{project}/tasks', [ProjectTaskController::class, 'store'])->name('api.project-tasks.store');
+        Route::get('/projects/{project}/tasks/export', [ProjectTaskCsvController::class, 'export'])->name('api.project-tasks.export');
+        Route::post('/projects/{project}/tasks/import', [ProjectTaskCsvController::class, 'import'])->name('api.project-tasks.import');
         Route::post('/projects/{project}/custom-fields', [ProjectCustomFieldController::class, 'store'])->name('api.project-custom-fields.store');
         Route::delete('/projects/{project}/custom-fields/{customField}', [ProjectCustomFieldController::class, 'destroy'])->name('api.project-custom-fields.destroy');
         Route::post('/projects/{project}/forms', [ProjectFormController::class, 'store'])->name('api.project-forms.store');
@@ -91,6 +105,11 @@ Route::prefix('v1')->group(function (): void {
         Route::delete('/attachments/{attachment}', [TaskAttachmentController::class, 'destroy'])->name('api.attachments.destroy');
         Route::post('/tasks/{task}/dependencies', [TaskDependencyController::class, 'store'])->name('api.task-dependencies.store');
         Route::delete('/tasks/{task}/dependencies', [TaskDependencyController::class, 'destroy'])->name('api.task-dependencies.destroy');
+        Route::get('/workspaces/{workspace}/messages', [MessageController::class, 'index'])->name('api.messages.index');
+        Route::post('/workspaces/{workspace}/messages', [MessageController::class, 'store'])->name('api.messages.store');
+        Route::get('/workspaces/{workspace}/messages/{user}', [MessageController::class, 'thread'])->name('api.messages.thread');
+        Route::get('/messages/{message}/image', [MessageController::class, 'image'])->name('api.messages.image');
+
         Route::get('/dashboard', DashboardController::class)->name('api.dashboard');
 
         Route::get('/workspaces/{workspace}/teams', [TeamController::class, 'index'])->name('api.teams.index');
@@ -100,7 +119,6 @@ Route::prefix('v1')->group(function (): void {
         Route::post('/teams/{team}/members', [TeamController::class, 'addMember'])->name('api.team-members.store');
         Route::delete('/teams/{team}/members/{userId}', [TeamController::class, 'removeMember'])->whereNumber('userId')->name('api.team-members.destroy');
 
-        Route::patch('/projects/{project}', [ProjectController::class, 'update'])->name('api.projects.update');
         Route::get('/projects/{project}/members', [ProjectMemberController::class, 'index'])->name('api.project-members.index');
         Route::post('/projects/{project}/members', [ProjectMemberController::class, 'store'])->name('api.project-members.store');
         Route::delete('/projects/{project}/members/{userId}', [ProjectMemberController::class, 'destroy'])->whereNumber('userId')->name('api.project-members.destroy');
@@ -111,10 +129,6 @@ Route::prefix('v1')->group(function (): void {
 
         Route::get('/{subjectType}/{subjectId}/status-updates', [StatusUpdateController::class, 'index'])->whereIn('subjectType', ['projects', 'portfolios', 'goals'])->whereNumber('subjectId')->name('api.status-updates.index');
         Route::post('/{subjectType}/{subjectId}/status-updates', [StatusUpdateController::class, 'store'])->whereIn('subjectType', ['projects', 'portfolios', 'goals'])->whereNumber('subjectId')->name('api.status-updates.store');
-
-        Route::get('/workspaces/{workspace}/messages', [MessageController::class, 'index'])->name('api.messages.index');
-        Route::post('/workspaces/{workspace}/messages', [MessageController::class, 'store'])->name('api.messages.store');
-        Route::delete('/messages/{message}', [MessageController::class, 'destroy'])->name('api.messages.destroy');
 
         Route::get('/workspaces/{workspace}/portfolios', [PortfolioController::class, 'index'])->name('api.portfolios.index');
         Route::post('/workspaces/{workspace}/portfolios', [PortfolioController::class, 'store'])->name('api.portfolios.store');

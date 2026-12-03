@@ -55,18 +55,6 @@ return new class extends Migration
             $table->index(['subject_type', 'subject_id', 'created_at']);
         });
 
-        Schema::create('messages', function (Blueprint $table): void {
-            $table->id();
-            $table->foreignId('workspace_id')->constrained()->cascadeOnDelete();
-            $table->foreignId('team_id')->nullable()->constrained()->cascadeOnDelete();
-            $table->foreignId('project_id')->nullable()->constrained()->cascadeOnDelete();
-            $table->foreignId('author_id')->constrained('users')->restrictOnDelete();
-            $table->string('title');
-            $table->text('body');
-            $table->timestamps();
-            $table->index(['workspace_id', 'created_at']);
-        });
-
         Schema::create('portfolios', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('workspace_id')->constrained()->cascadeOnDelete();
@@ -178,7 +166,6 @@ return new class extends Migration
         Schema::dropIfExists('goals');
         Schema::dropIfExists('portfolio_project');
         Schema::dropIfExists('portfolios');
-        Schema::dropIfExists('messages');
         Schema::dropIfExists('status_updates');
         Schema::dropIfExists('project_members');
         Schema::table('projects', function (Blueprint $table): void {
