@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { useEcho } from '@laravel/echo-react';
-import { Activity, ArrowUp, CalendarDays, Check, ChevronDown, Circle, Download, Expand, Link2, LoaderCircle, MoreHorizontal, Paperclip, Plus, Share2, Smile, Star, Trash2, UserRound, X } from 'lucide-react';
+import { Activity, ArrowUp, CalendarDays, Check, ChevronDown, Circle, ClipboardCheck, Download, Expand, Link2, LoaderCircle, MoreHorizontal, Paperclip, Play, Plus, Share2, Smile, Square, Star, Timer, Trash2, UserRound, X } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { request, type Task, type Workspace } from './planning-view';
@@ -10,7 +10,15 @@ type Comment = { id: number; body: string; author: { id: number; name: string };
 type Attachment = { id: number; name: string; size: number; url: string };
 type ActivityItem = { id: number; event: string; actor: string | null; created_at: string };
 type CustomFieldValue = { id: number; name: string; type: string; value: string | null };
+type TimeEntry = { id: number; minutes: number; entry_date: string; started_at: string | null; note: string | null; user: { id: number; name: string } };
 type DetailedTask = Task & {
+    type: 'task' | 'approval' | 'milestone';
+    approval_status: 'pending' | 'approved' | 'changes_requested' | 'rejected' | null;
+    approval_decided_by: { id: number; name: string } | null;
+    approval_decided_at: string | null;
+    estimated_minutes: number | null;
+    tracked_minutes: number;
+    time_entries: TimeEntry[];
     parent_id: number | null;
     completed_at: string | null;
     project: { id: number; name: string };
@@ -109,6 +117,42 @@ export function AsanaTaskDetail({ taskId, projectId, workspace, onClose, onChang
         await load();
     }
 
+    async function decide(decision: 'approved' | 'changes_requested' | 'rejected') {
+        const comment = decision === 'approved' ? '' : window.prompt(decision === 'rejected' ? 'Why is this rejected? (optional)' : 'What needs to change? (optional)') ?? '';
+        try {
+            await request(`/api/v1/tasks/${taskId}/approval`, { method: 'POST', body: JSON.stringify({ decision, comment: comment || null }) });
+            await load();
+            await onChanged();
+            setMessage(decision === 'approved' ? 'Approved' : decision === 'rejected' ? 'Rejected' : 'Changes requested');
+        } catch (caught) {
+            setMessage((caught as { message?: string }).message ?? 'Unable to record the decision');
+        }
+    }
+
+    async function logTime(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const data = new FormData(form);
+        const minutes = Math.round(Number(data.get('hours') || 0) * 60) + Number(data.get('minutes') || 0);
+        if (minutes <= 0) return;
+        await request(`/api/v1/tasks/${taskId}/time-entries`, { method: 'POST', body: JSON.stringify({ minutes, note: data.get('note') || null }) });
+        form.reset();
+        await load();
+        setMessage('Time logged');
+    }
+
+    async function toggleTimer(running: boolean) {
+        await request(running ? '/api/v1/timer' : `/api/v1/tasks/${taskId}/timer`, { method: running ? 'DELETE' : 'POST' });
+        window.dispatchEvent(new Event('weberflow:timer'));
+        await load();
+        setMessage(running ? 'Timer stopped and time saved' : 'Timer started');
+    }
+
+    async function removeTimeEntry(entryId: number) {
+        await request(`/api/v1/time-entries/${entryId}`, { method: 'DELETE' });
+        await load();
+    }
+
     async function deleteTask() {
         if (!window.confirm('Delete this task permanently?')) return;
         await request(`/api/v1/tasks/${taskId}`, { method: 'DELETE' });
@@ -146,6 +190,7 @@ export function AsanaTaskDetail({ taskId, projectId, workspace, onClose, onChang
                 <div className="min-h-0 flex-1 overflow-y-auto">
                     <div className="drawer-content-enter mx-auto grid max-w-[690px] gap-7 px-6 py-7 sm:px-8">
                         {message && <div className="flex items-center gap-2 rounded-lg bg-[#e8f7f2] px-3 py-2 text-sm text-[#147d64] dark:bg-[#163c33] dark:text-[#6ee7c5]"><Check size={15} />{message}</div>}
+                        {task.type === 'approval' && <ApprovalBanner task={task} onDecide={decide} />}
                         <input key={`${task.id}-${task.title}`} defaultValue={task.title} onBlur={(event) => { if (event.target.value.trim() && event.target.value !== task.title) update({ title: event.target.value.trim() }, 'Title updated'); }} className="w-full bg-transparent text-2xl font-semibold outline-none placeholder:text-[#a2a0a2]" aria-label="Task title" />
 
                         <section className="grid gap-1 text-sm">
@@ -156,6 +201,8 @@ export function AsanaTaskDetail({ taskId, projectId, workspace, onClose, onChang
                             <DetailRow label="Project" icon={<Circle size={17} />}><div className="flex items-center gap-2 py-2"><span className="size-3 rounded bg-[#a66dd4]" /><strong>{task.project.name}</strong><span className="text-[#6d6e6f]">Planning</span><ChevronDown size={14} /></div></DetailRow>
                             <DetailRow label="Priority" icon={<Star size={17} />}><select value={task.priority} onChange={(event) => update({ priority: event.target.value }, 'Priority updated')} className={`my-1 rounded px-2 py-1 text-xs font-semibold outline-none ${priorityClass(task.priority)}`}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="urgent">Urgent</option></select></DetailRow>
                             <DetailRow label="Status" icon={<Circle size={17} />}><select value={task.status} onChange={(event) => update({ status: event.target.value }, 'Status updated')} className={`my-1 rounded px-2 py-1 text-xs font-semibold outline-none ${statusClass(task.status)}`}><option value="not_started">Not started</option><option value="in_progress">In progress</option><option value="blocked">Blocked</option><option value="complete">Done</option></select></DetailRow>
+                            <DetailRow label="Task type" icon={<ClipboardCheck size={17} />}><select value={task.type} onChange={(event) => update({ type: event.target.value, is_milestone: event.target.value === 'milestone' }, 'Task type updated')} className="w-full bg-transparent py-2 outline-none"><option value="task">Task</option><option value="approval">Approval</option><option value="milestone">Milestone</option></select></DetailRow>
+                            <DetailRow label="Estimate" icon={<Timer size={17} />}><div className="flex items-center gap-2 py-1"><input key={`${task.id}-${task.estimated_minutes}`} type="number" min={0} step={0.25} defaultValue={task.estimated_minutes ? task.estimated_minutes / 60 : ''} placeholder="Hours" onBlur={(event) => { const minutes = event.target.value ? Math.round(Number(event.target.value) * 60) : null; if (minutes !== task.estimated_minutes) update({ estimated_minutes: minutes }, 'Estimate updated'); }} className="w-24 bg-transparent py-1 outline-none" /><span className="text-xs">hours</span></div></DetailRow>
                             <DetailRow label="Repeat" icon={<Activity size={17} />}><select value={task.recurrence ?? ''} onChange={(event) => update({ recurrence: event.target.value || null }, 'Recurrence updated')} className="w-full bg-transparent py-2 outline-none"><option value="">Does not repeat</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select></DetailRow>
                         </section>
 
@@ -164,6 +211,8 @@ export function AsanaTaskDetail({ taskId, projectId, workspace, onClose, onChang
                         <section><h3 className="mb-3 text-sm font-semibold">Description</h3><textarea key={`${task.id}-${task.description}`} defaultValue={task.description ?? ''} onBlur={(event) => { if (event.target.value !== (task.description ?? '')) update({ description: event.target.value || null }, 'Description updated'); }} rows={7} placeholder="Add details, steps to reproduce, expected results, or links…" className="w-full resize-y rounded-lg border border-transparent bg-transparent p-3 text-sm leading-6 outline-none hover:border-[#cfcbca] focus:border-[#4573d2] dark:hover:border-[#565557]" /></section>
 
                         <section><div className="mb-2 flex items-center justify-between"><h3 className="text-sm font-semibold">Subtasks <span className="ml-1 text-[#6d6e6f]">{task.subtasks.length}</span></h3><SlidersHorizontalIcon /></div><div className="border-y border-[#edeae9] dark:border-[#3d3e40]">{task.subtasks.map((subtask) => <div key={subtask.id} className="flex items-center gap-3 border-b border-[#edeae9] px-2 py-2 last:border-0 dark:border-[#3d3e40]"><button aria-label={`Complete ${subtask.title}`} onClick={() => request(`/api/v1/tasks/${subtask.id}`, { method: 'PATCH', body: JSON.stringify({ status: subtask.status === 'complete' ? 'not_started' : 'complete' }) }).then(load)} className={`grid size-4 place-items-center rounded-full border ${subtask.status === 'complete' ? 'border-[#00a88b] bg-[#00a88b] text-white' : 'border-[#8b8c8d]'}`}>{subtask.status === 'complete' && <Check size={11} />}</button><button onClick={() => setMessage(`Open subtask “${subtask.title}” from the project list`)} className="min-w-0 flex-1 truncate text-left text-sm">{subtask.title}</button><span className="text-xs text-[#6d6e6f]">{subtask.due_date ?? 'No date'}</span></div>)}</div><form className="mt-2 flex gap-2" onSubmit={addSubtask}><Input name="title" required placeholder="Add subtask" className="h-9 rounded-lg border-transparent bg-transparent hover:border-[#cfcbca]" /><Button type="submit" size="sm" variant="ghost"><Plus size={15} />Add</Button></form></section>
+
+                        <TimeTracking task={task} onLog={logTime} onToggleTimer={toggleTimer} onRemove={removeTimeEntry} />
 
                         <section><div className="mb-3 flex items-center gap-2"><h3 className="text-sm font-semibold">Attachments</h3><label className="grid size-7 place-items-center rounded-md hover:bg-[#f1f0ef] dark:hover:bg-[#292a2c]"><Plus size={16} /><input form="task-attachment-form" name="file" type="file" className="hidden" onChange={(event) => event.currentTarget.form?.requestSubmit()} /></label></div><div className="grid gap-2 sm:grid-cols-2">{task.attachments.map((file) => <div key={file.id} className="flex items-center gap-3 rounded-lg border border-[#edeae9] p-3 dark:border-[#3d3e40]"><Paperclip size={17} className="text-[#6d6e6f]" /><a href={file.url} className="min-w-0 flex-1 truncate text-sm font-semibold">{file.name}</a><a href={file.url} aria-label={`Download ${file.name}`}><Download size={15} /></a><button aria-label={`Delete ${file.name}`} onClick={() => removeAttachment(file.id)}><X size={15} /></button></div>)}</div><form id="task-attachment-form" onSubmit={upload} className="hidden" /></section>
 
@@ -179,6 +228,36 @@ export function AsanaTaskDetail({ taskId, projectId, workspace, onClose, onChang
             </>}
         </aside>
     </div>;
+}
+
+function ApprovalBanner({ task, onDecide }: { task: DetailedTask; onDecide: (decision: 'approved' | 'changes_requested' | 'rejected') => void }) {
+    const decided = task.approval_status && task.approval_status !== 'pending';
+    const tone = task.approval_status === 'approved' ? 'border-[#00a88b] bg-[#e8f7f2] dark:bg-[#163c33]' : task.approval_status === 'rejected' ? 'border-[#e8705f] bg-[#fdeceb] dark:bg-[#3d2220]' : task.approval_status === 'changes_requested' ? 'border-[#f1bd6c] bg-[#fdf3e1] dark:bg-[#3b2f17]' : 'border-[#cfcbca] bg-[#f7f5f4] dark:border-[#565557] dark:bg-[#292a2c]';
+    const label = { pending: 'Waiting for approval', approved: 'Approved', changes_requested: 'Changes requested', rejected: 'Rejected' }[task.approval_status ?? 'pending'];
+
+    return <div className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 ${tone}`}>
+        <div className="flex items-center gap-2 text-sm"><ClipboardCheck size={17} /><div><strong className="block">{label}</strong><small className="text-[#6d6e6f] dark:text-[#c7c4c2]">{decided && task.approval_decided_by ? `${task.approval_decided_by.name} · ${new Date(task.approval_decided_at ?? '').toLocaleString()}` : task.assignee ? `Approver: ${task.assignee.name}` : 'Assign an approver to request a decision'}</small></div></div>
+        <div className="flex flex-wrap gap-2"><Button size="sm" onClick={() => onDecide('approved')}><Check size={14} />Approve</Button><Button size="sm" variant="outline" onClick={() => onDecide('changes_requested')}>Request changes</Button><Button size="sm" variant="ghost" onClick={() => onDecide('rejected')}>Reject</Button></div>
+    </div>;
+}
+
+function TimeTracking({ task, onLog, onToggleTimer, onRemove }: { task: DetailedTask; onLog: (event: FormEvent<HTMLFormElement>) => void; onToggleTimer: (running: boolean) => void; onRemove: (entryId: number) => void }) {
+    const running = task.time_entries.find((entry) => entry.started_at);
+    const estimate = task.estimated_minutes ?? 0;
+    const percent = estimate ? Math.min(100, Math.round((task.tracked_minutes / estimate) * 100)) : 0;
+
+    return <section>
+        <div className="mb-3 flex items-center justify-between"><h3 className="flex items-center gap-2 text-sm font-semibold"><Timer size={16} />Time tracking</h3><Button size="sm" variant={running ? 'outline' : 'ghost'} onClick={() => onToggleTimer(Boolean(running))}>{running ? <><Square size={12} fill="currentColor" />Stop timer</> : <><Play size={13} />Start timer</>}</Button></div>
+        <div className="mb-3 rounded-lg bg-[#f7f5f4] p-3 text-sm dark:bg-[#292a2c]"><div className="flex justify-between"><span><strong>{formatDuration(task.tracked_minutes)}</strong> tracked</span><span className="text-[#6d6e6f]">{estimate ? `of ${formatDuration(estimate)} estimated` : 'No estimate'}</span></div>{estimate > 0 && <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#e8e5e4] dark:bg-[#3d3e40]"><div className={`h-full ${task.tracked_minutes > estimate ? 'bg-[#e8705f]' : 'bg-[#4573d2]'}`} style={{ width: `${percent}%` }} /></div>}{running && <p className="mt-2 text-xs text-[#4573d2]">Timer running since {new Date(running.started_at ?? '').toLocaleTimeString()}</p>}</div>
+        <form className="flex flex-wrap gap-2" onSubmit={onLog}><Input name="hours" type="number" min={0} step={0.25} placeholder="Hours" className="h-9 w-24 rounded-lg" /><Input name="minutes" type="number" min={0} max={59} placeholder="Min" className="h-9 w-20 rounded-lg" /><Input name="note" placeholder="What did you work on?" className="h-9 min-w-40 flex-1 rounded-lg" /><Button type="submit" size="sm" variant="outline"><Plus size={14} />Log</Button></form>
+        {task.time_entries.filter((entry) => !entry.started_at).length > 0 && <div className="mt-3 divide-y divide-[#edeae9] text-sm dark:divide-[#3d3e40]">{task.time_entries.filter((entry) => !entry.started_at).map((entry) => <div key={entry.id} className="flex items-center gap-3 py-2"><span className="w-16 font-semibold tabular-nums">{formatDuration(entry.minutes)}</span><span className="min-w-0 flex-1 truncate text-[#6d6e6f]">{entry.note ?? 'No note'} · {entry.user.name}</span><span className="text-xs text-[#6d6e6f]">{entry.entry_date}</span><button aria-label="Delete time entry" onClick={() => onRemove(entry.id)} className="text-[#8b8c8d] hover:text-[#b43232]"><X size={14} /></button></div>)}</div>}
+    </section>;
+}
+
+function formatDuration(minutes: number): string {
+    const hours = Math.floor(minutes / 60);
+    const rest = minutes % 60;
+    return hours ? `${hours}h${rest ? ` ${rest}m` : ''}` : `${rest}m`;
 }
 
 function DetailRow({ label, icon, children }: { label: string; icon: ReactNode; children: ReactNode }) {
@@ -202,7 +281,7 @@ function statusClass(status: string): string {
 }
 
 function activityText(event: string | null | undefined): string {
-    const labels: Record<string, string> = { 'task.created': 'created this task', 'task.updated': 'updated this task', 'comment.created': 'commented', 'attachment.created': 'added an attachment', 'dependency.created': 'added a dependency', 'dependency.deleted': 'removed a dependency' };
+    const labels: Record<string, string> = { 'task.created': 'created this task', 'task.updated': 'updated this task', 'comment.created': 'commented', 'attachment.created': 'added an attachment', 'dependency.created': 'added a dependency', 'dependency.deleted': 'removed a dependency', 'rule.applied': 'ran a project rule', 'approval.approved': 'approved this task', 'approval.changes_requested': 'requested changes', 'approval.rejected': 'rejected this task' };
     const normalizedEvent = event ?? 'activity.updated';
     return labels[normalizedEvent] ?? normalizedEvent.replaceAll('.', ' ');
 }

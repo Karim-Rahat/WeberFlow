@@ -2,19 +2,19 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 're
 import { CalendarDays, Check, ChevronDown, ChevronRight, Circle, Filter, LayoutDashboard, List, MoreHorizontal, Plus, Search, SlidersHorizontal, Star, Users } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
+import { useEcho } from '@laravel/echo-react';
 import { AsanaTaskDetail } from './asana-task-detail';
+import { MessagesView } from './messages-view';
 import { request, type Task, type Workspace } from './planning-view';
+import { ProjectOverview, ProjectRules, type ProjectDetails } from './project-extras';
+import { StatusPill, initials } from './scale-ui';
 
-type Project = {
-    id: number;
-    name: string;
-    description: string | null;
-    status: string | null;
+type Project = Omit<ProjectDetails, 'tasks'> & {
     tasks_count: number;
     tasks?: Task[];
 };
 
-type View = 'list' | 'board' | 'timeline' | 'calendar' | 'dashboard';
+type View = 'overview' | 'list' | 'board' | 'timeline' | 'calendar' | 'dashboard' | 'messages' | 'rules';
 type Member = { id: number; name: string; email: string };
 type GroupBy = 'section' | 'status' | 'priority' | 'assignee';
 type SortBy = 'position' | 'title' | 'due_date' | 'priority' | 'assignee';
@@ -22,14 +22,18 @@ type Filters = { status: string; priority: string; assignee: string; due: string
 type ListOptions = { showCompleted: boolean; compact: boolean; assignee: boolean; dueDate: boolean; priority: boolean; status: boolean };
 
 const views: { id: View; label: string }[] = [
+    { id: 'overview', label: 'Overview' },
     { id: 'list', label: 'List' },
     { id: 'board', label: 'Board' },
     { id: 'timeline', label: 'Timeline' },
     { id: 'dashboard', label: 'Dashboard' },
     { id: 'calendar', label: 'Calendar' },
+    { id: 'messages', label: 'Messages' },
+    { id: 'rules', label: 'Rules' },
 ];
+const taskViews: View[] = ['list', 'board', 'timeline', 'calendar', 'dashboard'];
 
-export function AsanaPlanningView({ workspace, initialProjectId = null, initialTaskId = null }: { workspace: Workspace; initialProjectId?: number | null; initialTaskId?: number | null }) {
+export function AsanaPlanningView({ workspace, currentUserId, initialProjectId = null, initialTaskId = null }: { workspace: Workspace; currentUserId: number; initialProjectId?: number | null; initialTaskId?: number | null }) {
     const [projects, setProjects] = useState<Project[]>([]);
     const [members, setMembers] = useState<Member[]>([]);
     const [selected, setSelected] = useState<Project | null>(null);
@@ -94,6 +98,14 @@ export function AsanaPlanningView({ workspace, initialProjectId = null, initialT
             setSelected(data);
         }
     }
+
+    useEcho<{ project_id?: number; subject?: string }>(`workspace.${workspace.id}`, ['.task.changed', '.workspace.updated'], (event) => {
+        if (selected && (event.project_id === selected.id || event.subject === 'projects' || event.subject === 'rules')) {
+            void refreshProject();
+        }
+    }, [workspace.id, selected?.id]);
+
+    const canManageProject = Boolean(selected && (workspace.role === 'owner' || workspace.role === 'admin' || selected.owner_id === currentUserId));
 
     function openTask(taskId: number) {
         if (!selected) {
@@ -191,6 +203,7 @@ export function AsanaPlanningView({ workspace, initialProjectId = null, initialT
                 {showNewProject && <form className="grid gap-2 border-b border-[#edeae9] p-3 dark:border-[#3d3e40]" onSubmit={createProject}>
                     <Input autoFocus name="name" required placeholder="Project name" className="h-9 rounded-lg" />
                     <div className="grid grid-cols-2 gap-2"><Input name="start_date" type="date" className="h-9 rounded-lg px-2" /><Input name="due_date" type="date" className="h-9 rounded-lg px-2" /></div>
+                    <select name="privacy" defaultValue="workspace" aria-label="Project privacy" className="h-9 rounded-lg border border-[#cfcbca] bg-transparent px-2 text-sm dark:border-[#565557]"><option value="workspace">Visible to workspace</option><option value="private">Private to members</option></select>
                     <div className="flex justify-end gap-2"><Button type="button" variant="ghost" size="sm" onClick={() => setShowNewProject(false)}>Cancel</Button><Button type="submit" size="sm">Create</Button></div>
                 </form>}
                 <div className="px-3 py-4">
@@ -208,14 +221,17 @@ export function AsanaPlanningView({ workspace, initialProjectId = null, initialT
                 {selected ? <>
                     <header className="border-b border-[#edeae9] dark:border-[#3d3e40]">
                         <div className="flex flex-wrap items-center justify-between gap-4 px-6 pt-5">
-                            <div className="flex items-center gap-3"><span className="grid size-9 place-items-center rounded-lg bg-[#a66dd4] font-bold text-white">{selected.name.slice(0, 1).toUpperCase()}</span><h1 className="text-xl font-semibold">{selected.name}</h1><Star size={17} className="text-[#6d6e6f]" /><button className="flex items-center gap-1 text-xs text-[#6d6e6f]"><Circle size={12} />Set status</button></div>
-                            <div className="flex items-center gap-2"><div className="flex -space-x-2"><span className="grid size-7 place-items-center rounded-full border-2 border-white bg-[#4573d2] text-[10px] font-bold text-white dark:border-[#1e1f21]">KR</span><span className="grid size-7 place-items-center rounded-full border-2 border-white bg-[#00a88b] text-[10px] font-bold text-white dark:border-[#1e1f21]">WF</span></div><Button size="sm" onClick={shareProject}>Share</Button><Button size="sm" variant="outline" onClick={() => setOpenMenu(openMenu === 'options' ? null : 'options')}><SlidersHorizontal size={14} />Customize</Button></div>
+                            <div className="flex items-center gap-3"><span className="grid size-9 place-items-center rounded-lg bg-[#a66dd4] font-bold text-white">{selected.name.slice(0, 1).toUpperCase()}</span><h1 className="text-xl font-semibold">{selected.name}</h1><Star size={17} className="text-[#6d6e6f]" />{selected.privacy === 'private' && <span className="rounded bg-[#f1f0ef] px-1.5 py-0.5 text-[10px] font-bold uppercase text-[#6d6e6f] dark:bg-[#323234]">Private</span>}<button className="flex items-center gap-1 text-xs text-[#6d6e6f]" onClick={() => setView('overview')}>{selected.status ? <StatusPill status={selected.status} /> : <><Circle size={12} />Set status</>}</button></div>
+                            <div className="flex items-center gap-2"><button className="flex -space-x-2" aria-label="Project members" onClick={() => setView('overview')}>{(selected.members ?? []).slice(0, 4).map((member, index) => <span key={member.id} title={member.name} className={`grid size-7 place-items-center rounded-full border-2 border-white text-[10px] font-bold text-white dark:border-[#1e1f21] ${['bg-[#4573d2]', 'bg-[#00a88b]', 'bg-[#a66dd4]', 'bg-[#f06a6a]'][index % 4]}`}>{initials(member.name)}</span>)}{(selected.members ?? []).length === 0 && <span className="grid size-7 place-items-center rounded-full border-2 border-white bg-[#4573d2] text-[10px] font-bold text-white dark:border-[#1e1f21]">{initials(workspace.name)}</span>}</button><Button size="sm" onClick={shareProject}>Share</Button><Button size="sm" variant="outline" onClick={() => setOpenMenu(openMenu === 'options' ? null : 'options')}><SlidersHorizontal size={14} />Customize</Button></div>
                         </div>
                         <nav className="mt-3 flex gap-1 overflow-x-auto px-5">{views.map((item) => <button key={item.id} onClick={() => setView(item.id)} className={`border-b-2 px-3 py-3 text-sm font-semibold ${view === item.id ? 'border-[#4573d2] text-[#4573d2]' : 'border-transparent text-[#6d6e6f] hover:text-[#1e1f21] dark:hover:text-white'}`}>{item.label}</button>)}</nav>
                     </header>
 
                     {notice && <div className="mx-6 mt-4 flex items-center gap-2 rounded-lg bg-[#e8f7f2] px-3 py-2 text-sm text-[#147d64] dark:bg-[#163c33] dark:text-[#6ee7c5]"><Check size={15} />{notice}</div>}
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#edeae9] px-6 py-3 dark:border-[#3d3e40]">
+                    {view === 'overview' && <ProjectOverview project={selected} members={members} canManage={canManageProject} onChanged={refreshProject} />}
+                    {view === 'messages' && <MessagesView workspace={workspace} currentUserId={currentUserId} projectId={selected.id} embedded />}
+                    {view === 'rules' && <ProjectRules project={selected} members={members} canManage={canManageProject} />}
+                    {taskViews.includes(view) && <><div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#edeae9] px-6 py-3 dark:border-[#3d3e40]">
                         <InlineAddTask onCreate={(title) => createTask(title)} compact />
                         <div className="flex flex-wrap items-center gap-1 text-sm text-[#6d6e6f]">
                             <ToolbarMenu open={openMenu === 'filter'} button={<ToolbarButton active={activeFilterCount > 0} icon={<Filter size={15} />} label={`Filter${activeFilterCount ? ` (${activeFilterCount})` : ''}`} onClick={() => setOpenMenu(openMenu === 'filter' ? null : 'filter')} />}>
@@ -251,7 +267,7 @@ export function AsanaPlanningView({ workspace, initialProjectId = null, initialT
                         {view === 'timeline' && <TaskTimeline tasks={filteredTasks} onOpen={openTask} />}
                         {view === 'calendar' && <TaskCalendar tasks={filteredTasks} onOpen={openTask} />}
                         {view === 'dashboard' && <ProjectDashboard tasks={filteredTasks} />}
-                    </div>
+                    </div></>}
                 </> : <div className="grid min-h-[70vh] place-items-center p-8 text-center"><div><List className="mx-auto text-[#a2a0a2]" size={44} /><h2 className="mt-4 text-xl font-semibold">Select a project</h2><p className="mt-2 text-sm text-[#6d6e6f]">Choose a project from the sidebar or create a new one.</p></div></div>}
             </section>
         </div>

@@ -51,6 +51,7 @@ class ProjectController extends Controller
             'forms',
             'members',
             'statusUpdates',
+            'sections',
         ])->loadCount('tasks'));
     }
 

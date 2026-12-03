@@ -1,9 +1,10 @@
-import { StrictMode, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { StrictMode, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { configureEcho } from '@laravel/echo-react';
 import {
+    BarChart3,
     Bell,
-    CalendarRange,
+    Briefcase,
     CheckCircle2,
     ChevronDown,
     FolderKanban,
@@ -12,12 +13,13 @@ import {
     LoaderCircle,
     LogOut,
     Menu,
+    MessageSquareText,
     Moon,
-    Plus,
     Search,
     Settings,
     ShieldCheck,
     Sun,
+    Target,
     Users,
     X,
 } from 'lucide-react';
@@ -29,6 +31,12 @@ import { AsanaPlanningView } from './views/asana-planning-view';
 import { InboxView } from './views/inbox-view';
 import { AdminView } from './views/admin-view';
 import { PeopleView } from './views/people-view';
+import { GoalsView } from './views/goals-view';
+import { HomeDashboard } from './views/home-dashboard';
+import { MessagesView } from './views/messages-view';
+import { PortfoliosView } from './views/portfolios-view';
+import { ReportingView } from './views/reporting-view';
+import { RunningTimer } from './views/running-timer';
 import '../css/app.css';
 
 configureEcho({ broadcaster: 'reverb' });
@@ -57,6 +65,7 @@ type User = {
 };
 type ApiError = { message?: string; errors?: Record<string, string[]> };
 type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
+type AppView = 'home' | 'planning' | 'people' | 'inbox' | 'messages' | 'portfolios' | 'goals' | 'reporting' | 'admin' | 'settings';
 type ProjectRoute = { workspaceSlug: string; projectId: number; taskId: number | null };
 
 function currentProjectRoute(): ProjectRoute | null {
@@ -225,7 +234,8 @@ function Field({ label, errors, ...props }: { label: string; errors: Record<stri
 function WorkspaceApp({ user, onUserChange }: { user: User; onUserChange: (user: User | null) => void }) {
     const projectRoute = currentProjectRoute();
     const [sidebarOpen, setSidebarOpen] = useState(false);
-    const [view, setView] = useState<'home' | 'planning' | 'people' | 'inbox' | 'admin' | 'settings'>(() => projectRoute ? 'planning' : 'home');
+    const [view, setView] = useState<AppView>(() => projectRoute ? 'planning' : 'home');
+    const [projectTarget, setProjectTarget] = useState<{ projectId: number; taskId: number | null; key: number } | null>(null);
     const [theme, setTheme] = useState<'light' | 'dark'>(() => localStorage.getItem('weberflow-theme') === 'dark' ? 'dark' : 'light');
     const [query, setQuery] = useState('');
     const [workspaceMenu, setWorkspaceMenu] = useState(false);
@@ -263,6 +273,23 @@ function WorkspaceApp({ user, onUserChange }: { user: User; onUserChange: (user:
 
     const initials = user.name.split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase();
 
+    function openProject(projectId: number, taskId: number | null = null) {
+        setProjectTarget({ projectId, taskId, key: Date.now() });
+        setView('planning');
+        setSidebarOpen(false);
+    }
+
+    function navigate(next: AppView) {
+        setView(next);
+        setSidebarOpen(false);
+        if (next !== 'planning' && window.location.pathname !== '/app') {
+            window.history.pushState({}, '', '/app');
+        }
+    }
+
+    const planningProjectId = projectTarget?.projectId ?? (projectRoute?.workspaceSlug === user.current_workspace.slug ? projectRoute.projectId : null);
+    const planningTaskId = projectTarget ? projectTarget.taskId : projectRoute?.taskId ?? null;
+
     return (
         <div className="min-h-screen lg:grid lg:grid-cols-[252px_1fr]">
             {sidebarOpen && <button aria-label="Close navigation" className="fixed inset-0 z-30 bg-black/35 lg:hidden" onClick={() => setSidebarOpen(false)} />}
@@ -276,28 +303,41 @@ function WorkspaceApp({ user, onUserChange }: { user: User; onUserChange: (user:
                     {workspaceMenu && <Card className="absolute right-3 left-3 top-[70px] z-50 overflow-hidden p-1">{user.workspaces.map((workspace) => <button key={workspace.id} className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm hover:bg-[#eef1ea] dark:hover:bg-[#222a25]" onClick={() => switchWorkspace(workspace.id)}>{workspace.name}{workspace.id === user.current_workspace.id && <CheckCircle2 size={15} className="text-brand-600" />}</button>)}</Card>}
                 </div>
                 <nav className="mt-5 grid flex-1 content-start gap-1 px-3">
-                    <NavButton active={view === 'home'} icon={<Home size={17} />} label="Home" onClick={() => setView('home')} />
-                    <NavButton active={view === 'planning'} icon={<CheckCircle2 size={17} />} label="My tasks" onClick={() => setView('planning')} />
-                    <NavButton active={view === 'inbox'} icon={<Inbox size={17} />} label="Inbox" onClick={() => setView('inbox')} />
+                    <NavButton active={view === 'home'} icon={<Home size={17} />} label="Home" onClick={() => navigate('home')} />
+                    <NavButton active={view === 'inbox'} icon={<Inbox size={17} />} label="Inbox" onClick={() => navigate('inbox')} />
+                    <NavButton active={view === 'messages'} icon={<MessageSquareText size={17} />} label="Messages" onClick={() => navigate('messages')} />
+                    <p className="mt-6 px-3 text-[11px] font-bold uppercase tracking-[.12em] text-[#78827b]">Work</p>
+                    <NavButton active={view === 'planning'} icon={<FolderKanban size={17} />} label="Projects" onClick={() => navigate('planning')} />
+                    <NavButton active={view === 'portfolios'} icon={<Briefcase size={17} />} label="Portfolios" onClick={() => navigate('portfolios')} />
+                    <NavButton active={view === 'goals'} icon={<Target size={17} />} label="Goals" onClick={() => navigate('goals')} />
+                    <NavButton active={view === 'reporting'} icon={<BarChart3 size={17} />} label="Reporting" onClick={() => navigate('reporting')} />
                     <p className="mt-6 px-3 text-[11px] font-bold uppercase tracking-[.12em] text-[#78827b]">Workspace</p>
-                    <NavButton active={view === 'planning'} icon={<FolderKanban size={17} />} label="Projects" onClick={() => setView('planning')} />
-                    <NavButton active={view === 'planning'} icon={<CalendarRange size={17} />} label="Planning" onClick={() => setView('planning')} />
-                    <NavButton active={view === 'people'} icon={<Users size={17} />} label="People" onClick={() => setView('people')} />
-                    {user.is_platform_admin && <><p className="mt-6 px-3 text-[11px] font-bold uppercase tracking-[.12em] text-[#78827b]">Platform</p><NavButton active={view === 'admin'} icon={<ShieldCheck size={17} />} label="Admin" onClick={() => setView('admin')} /></>}
+                    <NavButton active={view === 'people'} icon={<Users size={17} />} label="People & teams" onClick={() => navigate('people')} />
+                    {user.is_platform_admin && <><p className="mt-6 px-3 text-[11px] font-bold uppercase tracking-[.12em] text-[#78827b]">Platform</p><NavButton active={view === 'admin'} icon={<ShieldCheck size={17} />} label="Admin" onClick={() => navigate('admin')} /></>}
                 </nav>
-                <div className="grid gap-1 border-t border-[#dce3dc] p-3 dark:border-[#303a33]"><NavButton active={view === 'settings'} icon={<Settings size={17} />} label="Settings" onClick={() => setView('settings')} /><NavButton icon={<LogOut size={17} />} label="Sign out" onClick={logout} /></div>
+                <div className="grid gap-1 border-t border-[#dce3dc] p-3 dark:border-[#303a33]"><NavButton active={view === 'settings'} icon={<Settings size={17} />} label="Settings" onClick={() => navigate('settings')} /><NavButton icon={<LogOut size={17} />} label="Sign out" onClick={logout} /></div>
             </aside>
 
             <div className="min-w-0">
                 <header className="sticky top-0 z-20 flex h-17 items-center gap-3 border-b border-[#dce3dc] bg-white/90 px-4 backdrop-blur-xl dark:border-[#303a33] dark:bg-[#181d1a]/90 sm:px-6">
                     <button className="rounded-lg p-2 lg:hidden" onClick={() => setSidebarOpen(true)}><Menu size={20} /></button>
                     <div className="relative max-w-xl flex-1"><Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[#7a857e]" size={17} /><Input value={query} onChange={(event) => setQuery(event.target.value)} className="h-10 bg-[#f7f8f4] pl-10 dark:bg-[#222a25]" placeholder="Search WeberFlow" /></div>
+                    <RunningTimer />
                     <Button variant="ghost" size="icon" aria-label="Toggle theme" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>{theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}</Button>
-                    <Button variant="ghost" size="icon" aria-label="Notifications"><Bell size={18} /></Button>
+                    <Button variant="ghost" size="icon" aria-label="Notifications" onClick={() => navigate('inbox')}><Bell size={18} /></Button>
                     <span className="grid size-9 place-items-center rounded-full bg-brand-100 text-xs font-bold text-brand-700 dark:bg-brand-900 dark:text-brand-300">{initials}</span>
                 </header>
                 {!user.email_verified && <VerificationBanner />}
-                {view === 'settings' ? <SettingsViewV2 user={user} onUserChange={onUserChange} /> : view === 'planning' ? <AsanaPlanningView workspace={user.current_workspace} initialProjectId={projectRoute?.workspaceSlug === user.current_workspace.slug ? projectRoute.projectId : null} initialTaskId={projectRoute?.taskId ?? null} /> : view === 'people' ? <PeopleView workspace={user.current_workspace} /> : view === 'inbox' ? <InboxView /> : view === 'admin' ? <AdminView /> : <Dashboard user={user} query={query} onCreateTask={() => setView('planning')} />}
+                {view === 'settings' ? <SettingsViewV2 user={user} onUserChange={onUserChange} />
+                    : view === 'planning' ? <AsanaPlanningView key={`${user.current_workspace.id}-${projectTarget?.key ?? 'route'}`} workspace={user.current_workspace} currentUserId={user.id} initialProjectId={planningProjectId} initialTaskId={planningTaskId} />
+                    : view === 'people' ? <PeopleView workspace={user.current_workspace} />
+                    : view === 'inbox' ? <InboxView />
+                    : view === 'messages' ? <MessagesView workspace={user.current_workspace} currentUserId={user.id} />
+                    : view === 'portfolios' ? <PortfoliosView workspace={user.current_workspace} onOpenProject={(projectId) => openProject(projectId)} />
+                    : view === 'goals' ? <GoalsView workspace={user.current_workspace} />
+                    : view === 'reporting' ? <ReportingView workspace={user.current_workspace} />
+                    : view === 'admin' ? <AdminView />
+                    : <HomeDashboard userName={user.name} workspace={user.current_workspace} query={query} onCreateTask={() => navigate('planning')} onOpenProject={(projectId, taskId) => openProject(projectId, taskId ?? null)} onNavigate={navigate} />}
             </div>
         </div>
     );
@@ -307,18 +347,6 @@ function VerificationBanner() {
     const [message, setMessage] = useState('Verify your email to secure your account and enable all workspace features.');
     async function resend() { await csrf(); const response = await api<{ message: string }>('/api/v1/email/verification-notification', { method: 'POST' }); setMessage(response.message); }
     return <div className="flex flex-wrap items-center justify-between gap-3 bg-[#f4ecd9] px-5 py-3 text-sm text-[#76511f] dark:bg-[#342c1e] dark:text-[#e4b976]"><span>{message}</span><button className="font-bold underline" onClick={resend}>Resend verification</button></div>;
-}
-
-const demoTasks = [
-    ['Finalize Q4 campaign brief', 'Marketing launch', 'Today', 'High'],
-    ['Review mobile navigation prototype', 'Product redesign', 'Oct 12', 'Medium'],
-    ['Prepare client onboarding checklist', 'Operations', 'Oct 13', 'Low'],
-    ['Resolve payment webhook retries', 'Platform reliability', 'Yesterday', 'High'],
-];
-
-function Dashboard({ user, query, onCreateTask }: { user: User; query: string; onCreateTask: () => void }) {
-    const tasks = useMemo(() => demoTasks.filter((task) => `${task[0]} ${task[1]}`.toLowerCase().includes(query.toLowerCase())), [query]);
-    return <main className="mx-auto max-w-[1480px] p-4 sm:p-6 lg:p-8"><div className="mb-8 flex flex-wrap items-end justify-between gap-4"><div><p className="mb-1 text-sm text-[#68736c] dark:text-[#a8b1ab]">{user.current_workspace.name}</p><h1 className="text-3xl font-semibold tracking-[-.045em] sm:text-4xl">Good afternoon, {user.name.split(' ')[0]}</h1></div><Button onClick={onCreateTask}><Plus size={17} />Create task</Button></div><section className="mb-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><Metric label="Due today" value="6" /><Metric label="Overdue" value="3" danger /><Metric label="Completed this week" value="18" /><Metric label="Active projects" value="7" /></section><Card className="overflow-hidden"><div className="border-b border-[#dce3dc] px-5 py-4 dark:border-[#303a33]"><h2 className="font-bold">My tasks</h2><p className="text-xs text-[#68736c] dark:text-[#a8b1ab]">Your most important work</p></div><div className="divide-y divide-[#e5e9e3] dark:divide-[#303a33]">{tasks.map((task) => <div key={task[0]} className="grid grid-cols-[auto_1fr_auto] items-center gap-3 px-5 py-4 hover:bg-[#f8f9f6] dark:hover:bg-[#1e2520]"><button aria-label={`Complete ${task[0]}`} className="size-5 rounded-full border-2 border-[#aeb8b1]" /><div><strong className="block text-sm">{task[0]}</strong><small className="text-[#78827b]">{task[1]}</small></div><span className={`text-xs font-semibold ${task[2] === 'Yesterday' ? 'text-[#b64545]' : 'text-[#68736c]'}`}>{task[2]}</span></div>)}{tasks.length === 0 && <p className="p-10 text-center text-sm text-[#68736c]">No matching tasks.</p>}</div></Card></main>;
 }
 
 function SettingsView({ user, onUserChange }: { user: User; onUserChange: (user: User) => void }) {
@@ -343,7 +371,6 @@ function SettingsViewV2({ user, onUserChange }: { user: User; onUserChange: (use
 
 function Brand({ inverse = false }: { inverse?: boolean; compact?: boolean }) { return <a href="/app" className={`inline-flex items-center gap-2.5 font-bold tracking-tight ${inverse ? 'text-white' : ''}`}><span className={`grid size-8 grid-cols-3 items-end gap-0.5 rounded-[10px] p-2 ${inverse ? 'bg-white' : 'bg-brand-600 dark:bg-brand-300'}`}><span className={`h-1.5 rounded-sm ${inverse ? 'bg-brand-900' : 'bg-white dark:bg-brand-900'}`} /><span className={`h-4 rounded-sm ${inverse ? 'bg-brand-900' : 'bg-white dark:bg-brand-900'}`} /><span className={`h-2.5 rounded-sm ${inverse ? 'bg-brand-900' : 'bg-white dark:bg-brand-900'}`} /></span><span>WeberFlow</span></a>; }
 function NavButton({ icon, label, badge, active, onClick }: { icon: ReactNode; label: string; badge?: string; active?: boolean; onClick?: () => void }) { return <button className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm ${active ? 'bg-brand-50 font-bold text-brand-700 dark:bg-brand-900 dark:text-brand-300' : 'text-[#536058] hover:bg-[#eef1ea] dark:text-[#b4bdb7] dark:hover:bg-[#222a25]'}`} onClick={onClick}>{icon}<span className="flex-1">{label}</span>{badge && <span className="rounded-full bg-brand-100 px-1.5 text-[10px] font-bold text-brand-700">{badge}</span>}</button>; }
-function Metric({ label, value, danger = false }: { label: string; value: string; danger?: boolean }) { return <Card className="p-5"><p className="text-sm text-[#68736c] dark:text-[#a8b1ab]">{label}</p><strong className={`mt-2 block text-3xl tracking-[-.04em] ${danger ? 'text-[#b64545]' : ''}`}>{value}</strong></Card>; }
 
 const root = document.getElementById('app');
 if (!root) throw new Error('WeberFlow application root was not found.');

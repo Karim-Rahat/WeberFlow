@@ -2,6 +2,8 @@
   const completedCapabilities = new Set([
     'Authentication',
     'Workspaces',
+    'People & teams',
+    'Permissions',
     'Laravel REST API',
     'MySQL data layer',
     'Projects',
@@ -10,13 +12,26 @@
     'Comments & mentions',
     'Files & activity',
     'Inbox',
+    'Live collaboration',
+    'Status & messages',
     'Mail & real-time',
     'Timeline & dependency',
     'Custom workflows',
     'Workload',
+    'Dashboards',
+    'Reporting',
+    'Portfolios & goals',
+    'Automation rules',
+    'Queue & scheduler',
+    'Private storage',
   ]);
-  const completionDate = 'October 11, 2026';
-  const phaseStartDate = 'October 12, 2026';
+  const completedReleases = {
+    'Release 0': 'October 11, 2026',
+    'Release 1': 'October 11, 2026',
+    'Release 2': 'October 11, 2026',
+    'Release 3': 'December 3, 2026',
+  };
+  const inProgressRelease = null;
 
   function addSummary() {
     if (document.querySelector('.completion-summary')) return;
@@ -27,11 +42,11 @@
     const summary = document.createElement('div');
     summary.className = 'completion-summary';
     summary.innerHTML = `
-      <strong>✓ Releases 0, 1, and 2 complete</strong>
-      <span>14 roadmap capabilities + platform admin delivered · ${completionDate}</span>
+      <strong>✓ Releases 0, 1, 2, and 3 complete</strong>
+      <span>${completedCapabilities.size} roadmap capabilities + platform admin delivered · ${completedReleases['Release 3']}</span>
     `;
     target.insertAdjacentElement('afterend', summary);
-    summary.insertAdjacentHTML('beforeend', `<span>Release 3 started ${phaseStartDate}</span>`);
+    summary.insertAdjacentHTML('beforeend', '<span>Next: Release 4 · Enterprise</span>');
   }
 
   function markCapabilities() {
@@ -50,7 +65,8 @@
   function markRelease() {
     document.querySelectorAll('.release').forEach((card) => {
       const label = card.querySelector('span')?.textContent?.trim();
-      if (!['Release 0', 'Release 1', 'Release 2'].includes(label) || card.classList.contains('completed')) return;
+      const completedOn = completedReleases[label];
+      if (!completedOn || card.classList.contains('completed')) return;
 
       card.classList.add('completed');
       const labelElement = card.querySelector('span');
@@ -64,15 +80,17 @@
 
       const date = document.createElement('small');
       date.className = 'completion-date';
-      date.textContent = `Completed ${completionDate}`;
+      date.textContent = `Completed ${completedOn}`;
       card.append(date);
     });
   }
 
   function markInProgress() {
+    if (!inProgressRelease) return;
+
     document.querySelectorAll('.release').forEach((card) => {
       const label = card.querySelector('span')?.textContent?.trim();
-      if (label !== 'Release 3' || card.classList.contains('in-progress')) return;
+      if (label !== inProgressRelease.label || card.classList.contains('in-progress')) return;
 
       card.classList.add('in-progress');
       const labelElement = card.querySelector('span');
@@ -86,7 +104,7 @@
 
       const date = document.createElement('small');
       date.className = 'completion-date';
-      date.textContent = `Started ${phaseStartDate}`;
+      date.textContent = `Started ${inProgressRelease.started}`;
       card.append(date);
     });
   }
