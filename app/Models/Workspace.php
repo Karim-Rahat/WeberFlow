@@ -40,6 +40,31 @@ class Workspace extends Model
         return $this->hasMany(Project::class);
     }
 
+    public function teams(): HasMany
+    {
+        return $this->hasMany(Team::class)->orderBy('name');
+    }
+
+    public function portfolios(): HasMany
+    {
+        return $this->hasMany(Portfolio::class)->latest();
+    }
+
+    public function goals(): HasMany
+    {
+        return $this->hasMany(Goal::class);
+    }
+
+    public function messages(): HasMany
+    {
+        return $this->hasMany(Message::class)->latest();
+    }
+
+    public function savedReports(): HasMany
+    {
+        return $this->hasMany(SavedReport::class)->latest();
+    }
+
     public function roleFor(User $user): ?WorkspaceRole
     {
         $membership = $this->members()->whereKey($user->getKey())->first()?->pivot;

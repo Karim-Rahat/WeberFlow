@@ -23,6 +23,8 @@ class StoreTaskRequest extends FormRequest
             'start_date' => ['nullable', 'date'],
             'due_date' => ['nullable', 'date', 'after_or_equal:start_date'],
             'is_milestone' => ['nullable', 'boolean'],
+            'type' => ['nullable', Rule::in(['task', 'approval', 'milestone'])],
+            'estimated_minutes' => ['nullable', 'integer', 'min:0', 'max:100000'],
             'recurrence' => ['nullable', Rule::in(['daily', 'weekly', 'monthly'])],
             'recurrence_interval' => ['nullable', 'integer', 'min:1', 'max:52'],
             'custom_fields' => ['nullable', 'array'],

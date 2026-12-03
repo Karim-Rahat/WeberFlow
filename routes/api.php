@@ -9,20 +9,31 @@ use App\Http\Controllers\Api\V1\Auth\PasswordResetLinkController;
 use App\Http\Controllers\Api\V1\Auth\RegisteredUserController;
 use App\Http\Controllers\Api\V1\Auth\SessionController;
 use App\Http\Controllers\Api\V1\Auth\VerifyEmailController;
+use App\Http\Controllers\Api\V1\AutomationRuleController;
 use App\Http\Controllers\Api\V1\CurrentWorkspaceController;
+use App\Http\Controllers\Api\V1\DashboardController;
+use App\Http\Controllers\Api\V1\GoalController;
+use App\Http\Controllers\Api\V1\MessageController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\NotificationPreferenceController;
+use App\Http\Controllers\Api\V1\PortfolioController;
 use App\Http\Controllers\Api\V1\ProfileController;
 use App\Http\Controllers\Api\V1\ProjectController;
 use App\Http\Controllers\Api\V1\ProjectCustomFieldController;
 use App\Http\Controllers\Api\V1\ProjectFormController;
+use App\Http\Controllers\Api\V1\ProjectMemberController;
 use App\Http\Controllers\Api\V1\ProjectSectionController;
 use App\Http\Controllers\Api\V1\ProjectTaskController;
 use App\Http\Controllers\Api\V1\ProjectTemplateController;
+use App\Http\Controllers\Api\V1\ReportController;
+use App\Http\Controllers\Api\V1\StatusUpdateController;
+use App\Http\Controllers\Api\V1\TaskApprovalController;
 use App\Http\Controllers\Api\V1\TaskAttachmentController;
 use App\Http\Controllers\Api\V1\TaskCommentController;
 use App\Http\Controllers\Api\V1\TaskController;
 use App\Http\Controllers\Api\V1\TaskDependencyController;
+use App\Http\Controllers\Api\V1\TeamController;
+use App\Http\Controllers\Api\V1\TimeEntryController;
 use App\Http\Controllers\Api\V1\WorkspaceController;
 use App\Http\Controllers\Api\V1\WorkspaceMemberController;
 use Illuminate\Support\Facades\Route;
@@ -80,6 +91,56 @@ Route::prefix('v1')->group(function (): void {
         Route::delete('/attachments/{attachment}', [TaskAttachmentController::class, 'destroy'])->name('api.attachments.destroy');
         Route::post('/tasks/{task}/dependencies', [TaskDependencyController::class, 'store'])->name('api.task-dependencies.store');
         Route::delete('/tasks/{task}/dependencies', [TaskDependencyController::class, 'destroy'])->name('api.task-dependencies.destroy');
+        Route::get('/dashboard', DashboardController::class)->name('api.dashboard');
+
+        Route::get('/workspaces/{workspace}/teams', [TeamController::class, 'index'])->name('api.teams.index');
+        Route::post('/workspaces/{workspace}/teams', [TeamController::class, 'store'])->name('api.teams.store');
+        Route::patch('/teams/{team}', [TeamController::class, 'update'])->name('api.teams.update');
+        Route::delete('/teams/{team}', [TeamController::class, 'destroy'])->name('api.teams.destroy');
+        Route::post('/teams/{team}/members', [TeamController::class, 'addMember'])->name('api.team-members.store');
+        Route::delete('/teams/{team}/members/{userId}', [TeamController::class, 'removeMember'])->whereNumber('userId')->name('api.team-members.destroy');
+
+        Route::patch('/projects/{project}', [ProjectController::class, 'update'])->name('api.projects.update');
+        Route::get('/projects/{project}/members', [ProjectMemberController::class, 'index'])->name('api.project-members.index');
+        Route::post('/projects/{project}/members', [ProjectMemberController::class, 'store'])->name('api.project-members.store');
+        Route::delete('/projects/{project}/members/{userId}', [ProjectMemberController::class, 'destroy'])->whereNumber('userId')->name('api.project-members.destroy');
+        Route::get('/projects/{project}/rules', [AutomationRuleController::class, 'index'])->name('api.automation-rules.index');
+        Route::post('/projects/{project}/rules', [AutomationRuleController::class, 'store'])->name('api.automation-rules.store');
+        Route::patch('/rules/{automationRule}', [AutomationRuleController::class, 'update'])->name('api.automation-rules.update');
+        Route::delete('/rules/{automationRule}', [AutomationRuleController::class, 'destroy'])->name('api.automation-rules.destroy');
+
+        Route::get('/{subjectType}/{subjectId}/status-updates', [StatusUpdateController::class, 'index'])->whereIn('subjectType', ['projects', 'portfolios', 'goals'])->whereNumber('subjectId')->name('api.status-updates.index');
+        Route::post('/{subjectType}/{subjectId}/status-updates', [StatusUpdateController::class, 'store'])->whereIn('subjectType', ['projects', 'portfolios', 'goals'])->whereNumber('subjectId')->name('api.status-updates.store');
+
+        Route::get('/workspaces/{workspace}/messages', [MessageController::class, 'index'])->name('api.messages.index');
+        Route::post('/workspaces/{workspace}/messages', [MessageController::class, 'store'])->name('api.messages.store');
+        Route::delete('/messages/{message}', [MessageController::class, 'destroy'])->name('api.messages.destroy');
+
+        Route::get('/workspaces/{workspace}/portfolios', [PortfolioController::class, 'index'])->name('api.portfolios.index');
+        Route::post('/workspaces/{workspace}/portfolios', [PortfolioController::class, 'store'])->name('api.portfolios.store');
+        Route::get('/portfolios/{portfolio}', [PortfolioController::class, 'show'])->name('api.portfolios.show');
+        Route::patch('/portfolios/{portfolio}', [PortfolioController::class, 'update'])->name('api.portfolios.update');
+        Route::delete('/portfolios/{portfolio}', [PortfolioController::class, 'destroy'])->name('api.portfolios.destroy');
+
+        Route::get('/workspaces/{workspace}/goals', [GoalController::class, 'index'])->name('api.goals.index');
+        Route::post('/workspaces/{workspace}/goals', [GoalController::class, 'store'])->name('api.goals.store');
+        Route::patch('/goals/{goal}', [GoalController::class, 'update'])->name('api.goals.update');
+        Route::delete('/goals/{goal}', [GoalController::class, 'destroy'])->name('api.goals.destroy');
+
+        Route::post('/tasks/{task}/approval', TaskApprovalController::class)->name('api.task-approvals.store');
+        Route::post('/tasks/{task}/time-entries', [TimeEntryController::class, 'store'])->name('api.time-entries.store');
+        Route::post('/tasks/{task}/timer', [TimeEntryController::class, 'start'])->name('api.timer.start');
+        Route::get('/timer', [TimeEntryController::class, 'running'])->name('api.timer.show');
+        Route::delete('/timer', [TimeEntryController::class, 'stop'])->name('api.timer.stop');
+        Route::delete('/time-entries/{timeEntry}', [TimeEntryController::class, 'destroy'])->name('api.time-entries.destroy');
+        Route::get('/workspaces/{workspace}/timesheet', [TimeEntryController::class, 'timesheet'])->name('api.timesheet');
+
+        Route::post('/workspaces/{workspace}/reports/run', [ReportController::class, 'run'])->name('api.reports.run');
+        Route::get('/workspaces/{workspace}/reports', [ReportController::class, 'index'])->name('api.reports.index');
+        Route::post('/workspaces/{workspace}/reports', [ReportController::class, 'store'])->name('api.reports.store');
+        Route::get('/reports/{savedReport}', [ReportController::class, 'show'])->name('api.reports.show');
+        Route::delete('/reports/{savedReport}', [ReportController::class, 'destroy'])->name('api.reports.destroy');
+
         Route::get('/notifications', [NotificationController::class, 'index'])->name('api.notifications.index');
         Route::post('/notifications/{notification}/read', [NotificationController::class, 'read'])->name('api.notifications.read');
 

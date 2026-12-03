@@ -17,6 +17,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Task Attachment Disk
+    |--------------------------------------------------------------------------
+    |
+    | Task attachments are private: they are only served through the API after
+    | an access check. Keep them on "local" in development and switch to "s3"
+    | (or any S3-compatible service) in production.
+    |
+    */
+
+    'attachments' => env('ATTACHMENTS_DISK', 'local'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Filesystem Disks
     |--------------------------------------------------------------------------
     |

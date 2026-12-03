@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Actions\RunAutomationRules;
 use App\Events\TaskChanged;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreTaskRequest;
@@ -12,13 +13,15 @@ use Illuminate\Support\Facades\Gate;
 
 class ProjectTaskController extends Controller
 {
-    public function store(StoreTaskRequest $request, Project $project): TaskResource
+    public function store(StoreTaskRequest $request, Project $project, RunAutomationRules $runAutomationRules): TaskResource
     {
         abort_unless($request->user()->current_workspace_id === $project->workspace_id, 404);
         Gate::authorize('update', $project);
 
         $task = $project->tasks()->create([
-            ...$request->safe()->only(['section_id', 'parent_id', 'assignee_id', 'title', 'description', 'status', 'priority', 'start_date', 'due_date', 'is_milestone', 'recurrence', 'recurrence_interval']),
+            ...$request->safe()->only(['section_id', 'parent_id', 'assignee_id', 'title', 'description', 'status', 'priority', 'start_date', 'due_date', 'estimated_minutes', 'is_milestone', 'recurrence', 'recurrence_interval']),
+            'type' => $request->validated('type') ?? 'task',
+            'approval_status' => $request->validated('type') === 'approval' ? 'pending' : null,
             'workspace_id' => $project->workspace_id,
             'creator_id' => $request->user()->id,
             'position' => ((int) $project->tasks()->max('position')) + 1,
@@ -30,6 +33,8 @@ class ProjectTaskController extends Controller
         $task->customFields()->sync($customFields);
 
         $task->activities()->create(['workspace_id' => $project->workspace_id, 'actor_id' => $request->user()->id, 'event' => 'task.created']);
+        $runAutomationRules->handle($task, 'task_created');
+        $task->refresh();
 
         if ($task->assignee_id && $task->assignee_id !== $request->user()->id) {
             $task->assignee->notify((new TaskAssigned($task))->afterCommit());

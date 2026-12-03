@@ -51,6 +51,16 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasOne(NotificationPreference::class);
     }
 
+    public function teams(): BelongsToMany
+    {
+        return $this->belongsToMany(Team::class, 'team_members')->withPivot('role')->withTimestamps();
+    }
+
+    public function timeEntries(): HasMany
+    {
+        return $this->hasMany(TimeEntry::class);
+    }
+
     public function hasWorkspaceRole(Workspace $workspace, WorkspaceRole ...$roles): bool
     {
         $roleValues = array_map(fn (WorkspaceRole $role): string => $role->value, $roles);

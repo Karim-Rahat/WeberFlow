@@ -11,6 +11,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 
 class ProjectController extends Controller
 {
@@ -19,7 +20,7 @@ class ProjectController extends Controller
         $this->ensureWorkspaceMember($request, $workspace);
 
         return ProjectResource::collection(
-            $workspace->projects()->withCount('tasks')->latest()->get(),
+            $workspace->projects()->visibleTo($request->user(), $workspace)->withCount('tasks')->latest()->get(),
         );
     }
 
@@ -29,7 +30,7 @@ class ProjectController extends Controller
         Gate::authorize('create', [Project::class, $workspace->id]);
 
         $project = $workspace->projects()->create([
-            ...$request->safe()->only(['name', 'description', 'start_date', 'due_date']),
+            ...$request->safe()->only(['name', 'description', 'start_date', 'due_date', 'team_id', 'privacy']),
             'status' => $request->validated('status', 'on_track') ?? 'on_track',
             'owner_id' => $request->user()->id,
         ]);
@@ -48,7 +49,27 @@ class ProjectController extends Controller
             'tasks' => fn ($query) => $query->with(['assignee', 'predecessors.assignee', 'customFields']),
             'customFields',
             'forms',
+            'members',
+            'statusUpdates',
         ])->loadCount('tasks'));
+    }
+
+    public function update(Request $request, Project $project): ProjectResource
+    {
+        $this->ensureCurrentWorkspace($request, $project);
+        Gate::authorize('manage', $project);
+        $validated = $request->validate([
+            'name' => ['sometimes', 'required', 'string', 'max:120'],
+            'description' => ['nullable', 'string', 'max:5000'],
+            'status' => ['sometimes', Rule::in(['on_track', 'at_risk', 'off_track', 'complete'])],
+            'privacy' => ['sometimes', Rule::in(['workspace', 'private'])],
+            'team_id' => ['nullable', Rule::exists('teams', 'id')->where('workspace_id', $project->workspace_id)],
+            'start_date' => ['nullable', 'date'],
+            'due_date' => ['nullable', 'date'],
+        ]);
+        $project->update($validated);
+
+        return new ProjectResource($project->load(['members', 'statusUpdates'])->loadCount('tasks'));
     }
 
     public function workload(Request $request, Project $project): JsonResponse

@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['workspace_id', 'project_id', 'section_id', 'creator_id', 'assignee_id', 'parent_id', 'recurring_parent_id', 'title', 'description', 'status', 'priority', 'start_date', 'due_date', 'is_milestone', 'recurrence', 'recurrence_interval', 'completed_at', 'position'])]
+#[Fillable(['workspace_id', 'project_id', 'section_id', 'creator_id', 'assignee_id', 'parent_id', 'recurring_parent_id', 'type', 'title', 'description', 'status', 'approval_status', 'approval_decided_by', 'approval_decided_at', 'priority', 'start_date', 'due_date', 'estimated_minutes', 'is_milestone', 'recurrence', 'recurrence_interval', 'completed_at', 'due_reminder_sent_at', 'position'])]
 class Task extends Model
 {
     /** @use HasFactory<TaskFactory> */
@@ -81,8 +81,18 @@ class Task extends Model
         return $this->hasMany(ActivityLog::class)->latest();
     }
 
+    public function timeEntries(): HasMany
+    {
+        return $this->hasMany(TimeEntry::class)->latest('entry_date')->latest('id');
+    }
+
+    public function approvalDecider(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'approval_decided_by');
+    }
+
     protected function casts(): array
     {
-        return ['start_date' => 'date', 'due_date' => 'date', 'is_milestone' => 'boolean', 'recurrence_interval' => 'integer', 'completed_at' => 'datetime'];
+        return ['start_date' => 'date', 'due_date' => 'date', 'is_milestone' => 'boolean', 'recurrence_interval' => 'integer', 'estimated_minutes' => 'integer', 'completed_at' => 'datetime', 'approval_decided_at' => 'datetime', 'due_reminder_sent_at' => 'datetime'];
     }
 }

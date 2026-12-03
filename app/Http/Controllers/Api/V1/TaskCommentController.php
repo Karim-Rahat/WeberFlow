@@ -23,7 +23,7 @@ class TaskCommentController extends Controller
 
     public function store(StoreCommentRequest $request, Task $task): JsonResponse
     {
-        $this->authorizeTask($request, $task);
+        $this->authorizeTask($request, $task, 'comment');
         $comment = $task->comments()->create(['workspace_id' => $task->workspace_id, 'author_id' => $request->user()->id, 'body' => $request->string('body')->toString()]);
         $task->activities()->create(['workspace_id' => $task->workspace_id, 'actor_id' => $request->user()->id, 'event' => 'comment.created', 'metadata' => ['comment_id' => $comment->id]]);
 
@@ -47,9 +47,9 @@ class TaskCommentController extends Controller
         return response()->json(['data' => $comment->load('author:id,name')], 201);
     }
 
-    private function authorizeTask(Request $request, Task $task): void
+    private function authorizeTask(Request $request, Task $task, string $ability = 'view'): void
     {
         abort_unless($request->user()->current_workspace_id === $task->workspace_id, 404);
-        Gate::authorize('view', $task->project);
+        Gate::authorize($ability, $task->project);
     }
 }

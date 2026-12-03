@@ -10,3 +10,4 @@ Artisan::command('inspire', function () {
 
 Schedule::command('sanctum:prune-expired --hours=24')->daily()->withoutOverlapping();
 Schedule::command('queue:prune-failed --hours=168')->daily()->withoutOverlapping();
+Schedule::command('tasks:send-due-reminders')->hourly()->withoutOverlapping();

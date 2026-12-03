@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Events\TaskChanged;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreAttachmentRequest;
 use App\Models\Attachment;
@@ -18,17 +19,19 @@ class TaskAttachmentController extends Controller
     {
         $this->authorizeTask($request, $task, 'update');
         $file = $request->file('file');
-        $path = $file->store('workspaces/'.$task->workspace_id.'/tasks/'.$task->id, 'local');
+        $disk = config('filesystems.attachments', 'local');
+        $path = $file->store('workspaces/'.$task->workspace_id.'/tasks/'.$task->id, ['disk' => $disk, 'visibility' => 'private']);
         $attachment = $task->attachments()->create([
             'workspace_id' => $task->workspace_id,
             'uploader_id' => $request->user()->id,
-            'disk' => 'local',
+            'disk' => $disk,
             'path' => $path,
             'name' => $file->getClientOriginalName(),
             'mime_type' => $file->getMimeType() ?? 'application/octet-stream',
             'size' => $file->getSize(),
         ]);
         $task->activities()->create(['workspace_id' => $task->workspace_id, 'actor_id' => $request->user()->id, 'event' => 'attachment.created', 'metadata' => ['attachment_id' => $attachment->id, 'name' => $attachment->name]]);
+        TaskChanged::dispatch($task, 'attachment_added');
 
         return response()->json(['data' => $attachment], 201);
     }
