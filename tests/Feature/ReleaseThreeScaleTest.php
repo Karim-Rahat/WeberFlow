@@ -263,6 +263,35 @@ class ReleaseThreeScaleTest extends TestCase
             ->assertJsonCount(2, 'data.my_tasks');
     }
 
+    public function test_dashboard_lists_task_tabs_people_and_tasks_assigned_to_others(): void
+    {
+        [$owner, $member] = $this->workspaceWithMember();
+        $project = $this->createProject($owner);
+        $project->members()->attach($member->id, ['role' => 'editor']);
+        $this->createTask($project, $owner, ['title' => 'Upcoming', 'assignee_id' => $owner->id, 'due_date' => today()->addDay()]);
+        $this->createTask($project, $owner, ['title' => 'Late', 'assignee_id' => $owner->id, 'due_date' => today()->subDays(3)]);
+        $this->createTask($project, $owner, ['title' => 'Finished', 'assignee_id' => $owner->id, 'status' => 'complete', 'completed_at' => now()]);
+        $this->createTask($project, $owner, ['title' => 'Handed off', 'assignee_id' => $member->id, 'due_date' => today()->subDay()]);
+        $this->createTask($project, $member, ['title' => 'Not mine to track', 'assignee_id' => $member->id]);
+
+        $response = $this->actingAs($owner)->getJson('/api/v1/dashboard?period=month')
+            ->assertOk()
+            ->assertJsonPath('data.period', 'month')
+            ->assertJsonPath('data.summary.completed', 1)
+            ->assertJsonPath('data.summary.collaborators', 1)
+            ->assertJsonPath('data.task_tabs.upcoming.0.title', 'Upcoming')
+            ->assertJsonPath('data.task_tabs.overdue.0.title', 'Late')
+            ->assertJsonPath('data.task_tabs.completed.0.title', 'Finished')
+            ->assertJsonCount(1, 'data.assigned_by_me')
+            ->assertJsonPath('data.assigned_by_me.0.title', 'Handed off')
+            ->assertJsonPath('data.assigned_by_me.0.assignee.id', $member->id);
+
+        $memberRow = collect($response->json('data.people'))->firstWhere('id', $member->id);
+        $this->assertSame(['overdue' => 1, 'completed' => 0, 'upcoming' => 1], ['overdue' => $memberRow['overdue'], 'completed' => $memberRow['completed'], 'upcoming' => $memberRow['upcoming']]);
+
+        $this->actingAs($owner)->getJson('/api/v1/dashboard?period=year')->assertUnprocessable();
+    }
+
     public function test_report_groups_tasks_and_can_be_saved(): void
     {
         $owner = $this->createUserWithWorkspace();
