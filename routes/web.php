@@ -35,3 +35,13 @@ Route::get('/implementation-plan', function () {
         'Content-Type' => 'text/markdown; charset=UTF-8',
     ]);
 })->name('implementation-plan');
+
+/*
+ * Files people open in a new tab or by address. Served with the web session so they work
+ * without the Referer header that the API's single-page-app sign-in check relies on.
+ */
+Route::prefix('api/v1')->middleware('auth:sanctum')->group(function (): void {
+    Route::get('/projects/{project}/tasks/export', [ProjectTaskCsvController::class, 'export'])->name('api.project-tasks.export');
+    Route::get('/attachments/{attachment}', [TaskAttachmentController::class, 'show'])->name('api.attachments.show');
+    Route::get('/messages/{message}/image', [MessageController::class, 'image'])->name('api.messages.image');
+});

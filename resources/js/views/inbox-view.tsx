@@ -41,6 +41,22 @@ async function csrf(): Promise<void> {
     await fetch('/sanctum/csrf-cookie', { credentials: 'include' });
 }
 
+const MESSAGE_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+const MESSAGE_IMAGE_MAX_MB = 10;
+
+/**
+ * Explains why a picked file cannot be sent, matching the server's limits, or returns null when it can.
+ */
+function imageProblem(file: File): string | null {
+    if (!MESSAGE_IMAGE_TYPES.includes(file.type)) {
+        return 'Images must be JPG, PNG, WebP or GIF.';
+    }
+    if (file.size > MESSAGE_IMAGE_MAX_MB * 1024 * 1024) {
+        return `Images can be up to ${MESSAGE_IMAGE_MAX_MB} MB. This one is ${(file.size / 1024 / 1024).toFixed(1)} MB.`;
+    }
+    return null;
+}
+
 const initials = (name: string): string => name.split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase();
 
 export function InboxView({ user, workspace }: { user: User; workspace: Workspace }) {
@@ -132,6 +148,13 @@ export function InboxView({ user, workspace }: { user: User; workspace: Workspac
 
     function pickImage(event: React.ChangeEvent<HTMLInputElement>): void {
         const file = event.target.files?.[0] ?? null;
+        event.target.value = '';
+        const problem = file ? imageProblem(file) : null;
+        if (problem) {
+            setError(problem);
+            return;
+        }
+        setError('');
         if (preview) {
             URL.revokeObjectURL(preview);
         }
@@ -181,8 +204,9 @@ export function InboxView({ user, workspace }: { user: User; workspace: Workspac
             setBody('');
             clearImage();
             await loadConversations();
-        } catch {
-            setError('Your message could not be sent. Please try again.');
+        } catch (caught) {
+            const apiError = caught as { message?: string; errors?: Record<string, string[]> };
+            setError(apiError.errors?.image?.[0] ?? apiError.errors?.body?.[0] ?? apiError.message ?? 'Your message could not be sent. Please try again.');
         } finally {
             setSending(false);
         }
@@ -335,7 +359,7 @@ export function InboxView({ user, workspace }: { user: User; workspace: Workspac
                                         </div>
                                     )}
                                     <div className="flex items-end gap-2">
-                                        <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={pickImage} />
+                                        <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={pickImage} />
                                         <button
                                             type="button"
                                             onClick={() => fileRef.current?.click()}

@@ -9,6 +9,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -138,6 +139,28 @@ class MessageInboxTest extends TestCase
         $this->actingAs($outsider)
             ->get('/api/v1/messages/'.$message->id.'/image')
             ->assertNotFound();
+    }
+
+    public function test_files_opened_in_a_new_tab_use_the_web_session(): void
+    {
+        foreach (['api.messages.image', 'api.attachments.show', 'api.project-tasks.export'] as $name) {
+            $middleware = Route::getRoutes()->getByName($name)->gatherMiddleware();
+
+            $this->assertContains('web', $middleware, $name.' should start the session even without a Referer header.');
+            $this->assertContains('auth:sanctum', $middleware);
+        }
+    }
+
+    public function test_message_images_up_to_ten_megabytes_are_accepted(): void
+    {
+        Storage::fake('local');
+        [$owner, $member] = $this->workspaceTeam();
+        $url = '/api/v1/workspaces/'.$owner->current_workspace_id.'/messages';
+
+        $this->actingAs($owner)->post($url, ['recipient_id' => $member->id, 'image' => UploadedFile::fake()->image('photo.jpg')->size(8 * 1024)], ['Accept' => 'application/json'])
+            ->assertCreated();
+        $this->actingAs($owner)->post($url, ['recipient_id' => $member->id, 'image' => UploadedFile::fake()->image('huge.jpg')->size(11 * 1024)], ['Accept' => 'application/json'])
+            ->assertUnprocessable()->assertJsonValidationErrors('image');
     }
 
     public function test_message_requires_body_or_image(): void

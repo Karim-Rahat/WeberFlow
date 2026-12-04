@@ -28,7 +28,7 @@ class StoreMessageRequest extends FormRequest
                     ->where('status', 'active'),
             ],
             'body' => ['nullable', 'string', 'max:10000', 'required_without:image'],
-            'image' => ['nullable', 'image', 'max:5120', 'mimes:jpg,jpeg,png,webp,gif'],
+            'image' => ['nullable', 'image', 'max:10240', 'mimes:jpg,jpeg,png,webp,gif'],
         ];
     }
 }

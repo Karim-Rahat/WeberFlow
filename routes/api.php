@@ -91,7 +91,6 @@ Route::prefix('v1')->group(function (): void {
         Route::post('/projects/{project}/messages', [ProjectMessageController::class, 'store'])->name('api.project-messages.store');
         Route::delete('/projects/{project}/messages/{projectMessage}', [ProjectMessageController::class, 'destroy'])->name('api.project-messages.destroy');
         Route::post('/projects/{project}/tasks', [ProjectTaskController::class, 'store'])->name('api.project-tasks.store');
-        Route::get('/projects/{project}/tasks/export', [ProjectTaskCsvController::class, 'export'])->name('api.project-tasks.export');
         Route::post('/projects/{project}/tasks/import', [ProjectTaskCsvController::class, 'import'])->name('api.project-tasks.import');
         Route::post('/projects/{project}/custom-fields', [ProjectCustomFieldController::class, 'store'])->name('api.project-custom-fields.store');
         Route::delete('/projects/{project}/custom-fields/{customField}', [ProjectCustomFieldController::class, 'destroy'])->name('api.project-custom-fields.destroy');
@@ -107,14 +106,12 @@ Route::prefix('v1')->group(function (): void {
         Route::get('/tasks/{task}/comments', [TaskCommentController::class, 'index'])->name('api.task-comments.index');
         Route::post('/tasks/{task}/comments', [TaskCommentController::class, 'store'])->name('api.task-comments.store');
         Route::post('/tasks/{task}/attachments', [TaskAttachmentController::class, 'store'])->name('api.task-attachments.store');
-        Route::get('/attachments/{attachment}', [TaskAttachmentController::class, 'show'])->name('api.attachments.show');
         Route::delete('/attachments/{attachment}', [TaskAttachmentController::class, 'destroy'])->name('api.attachments.destroy');
         Route::post('/tasks/{task}/dependencies', [TaskDependencyController::class, 'store'])->name('api.task-dependencies.store');
         Route::delete('/tasks/{task}/dependencies', [TaskDependencyController::class, 'destroy'])->name('api.task-dependencies.destroy');
         Route::get('/workspaces/{workspace}/messages', [MessageController::class, 'index'])->name('api.messages.index');
         Route::post('/workspaces/{workspace}/messages', [MessageController::class, 'store'])->name('api.messages.store');
         Route::get('/workspaces/{workspace}/messages/{user}', [MessageController::class, 'thread'])->name('api.messages.thread');
-        Route::get('/messages/{message}/image', [MessageController::class, 'image'])->name('api.messages.image');
 
         Route::get('/dashboard', DashboardController::class)->name('api.dashboard');
 
