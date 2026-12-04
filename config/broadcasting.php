@@ -43,6 +43,8 @@ return [
             ],
             'client_options' => [
                 // Guzzle client options: https://docs.guzzlephp.org/en/stable/request-options.html
+                // A local certificate authority file lets the app trust a self-signed Reverb certificate.
+                'verify' => env('REVERB_CA_BUNDLE') ?: true,
             ],
         ],
 
