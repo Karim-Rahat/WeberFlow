@@ -46,7 +46,7 @@ class ProjectController extends Controller
         Gate::authorize('view', $project);
 
         return new ProjectResource($project->load([
-            'tasks' => fn ($query) => $query->with(['assignee', 'predecessors.assignee', 'customFields']),
+            'tasks' => fn ($query) => $query->with(['assignee', 'predecessors.assignee', 'customFields', 'coverImage'])->withCount(['attachments', 'comments', 'subtasks']),
             'sections',
             'customFields',
             'forms',

@@ -19,8 +19,15 @@ class ProjectTaskController extends Controller
         abort_unless($request->user()->current_workspace_id === $project->workspace_id, 404);
         Gate::authorize('update', $project);
 
+        $fields = $request->safe()->only(['section_id', 'parent_id', 'assignee_id', 'title', 'description', 'status', 'priority', 'start_date', 'due_date', 'estimated_minutes', 'is_milestone', 'recurrence', 'recurrence_interval']);
+
+        // A new top-level task without a section goes into the project's first open section, not outside all of them.
+        if (empty($fields['section_id']) && empty($fields['parent_id'])) {
+            $fields['section_id'] = $project->sections()->reorder()->orderBy('completes_tasks')->orderBy('position')->value('id');
+        }
+
         $task = $project->tasks()->create([
-            ...$request->safe()->only(['section_id', 'parent_id', 'assignee_id', 'title', 'description', 'status', 'priority', 'start_date', 'due_date', 'estimated_minutes', 'is_milestone', 'recurrence', 'recurrence_interval']),
+            ...$fields,
             'type' => $request->validated('type') ?? 'task',
             'approval_status' => $request->validated('type') === 'approval' ? 'pending' : null,
             'workspace_id' => $project->workspace_id,

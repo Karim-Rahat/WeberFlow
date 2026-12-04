@@ -7,7 +7,7 @@ import { useEcho } from '@laravel/echo-react';
 import { AsanaTaskDetail } from './asana-task-detail';
 import { request, type Task, type Workspace } from './planning-view';
 import { ProjectOverview, ProjectRules, type ProjectDetails } from './project-extras';
-import { StatusPill, initials } from './scale-ui';
+import { Avatar, StatusPill, initials } from './scale-ui';
 
 type Project = Omit<ProjectDetails, 'tasks' | 'sections'> & {
     start_date?: string | null;
@@ -635,7 +635,7 @@ function AddSection({ onAdd }: { onAdd: (name: string) => Promise<void> }) {
 function TaskRow({ task, members, options, columns, onOpen, onUpdate, draggable = false }: { task: Task; members: Member[]; options: ListOptions; columns: string; onOpen: (id: number) => void; onUpdate: (task: Task, fields: Record<string, unknown>) => Promise<void>; draggable?: boolean }) {
     return <div draggable={draggable} onDragStart={draggable ? (event) => startTaskDrag(event, task) : undefined} className="group grid border-b border-[#edeae9] text-sm hover:bg-[#f9f8f8] dark:border-[#3d3e40] dark:hover:bg-[#28282a]" style={{ gridTemplateColumns: columns }}>
         <div onClick={() => onOpen(task.id)} className={`flex min-w-0 cursor-pointer items-center gap-3 px-7 ${options.compact ? 'py-1' : 'py-2'} hover:bg-[#f7f5f4] dark:hover:bg-[#292a2c]`}><button aria-label={`${task.status === 'complete' ? 'Reopen' : 'Complete'} ${task.title}`} onClick={(event) => { event.stopPropagation(); void onUpdate(task, { status: task.status === 'complete' ? 'not_started' : 'complete' }); }} className={`grid size-4 shrink-0 place-items-center rounded-full border ${task.status === 'complete' ? 'border-[#00a88b] bg-[#00a88b] text-white' : 'border-[#8b8c8d] hover:border-[#00a88b] hover:text-[#00a88b]'}`}>{task.status === 'complete' && <Check size={11} />}</button><button onClick={(event) => { event.stopPropagation(); onOpen(task.id); }} className="min-w-0 truncate text-left">{task.title}</button></div>
-        {options.assignee && <div className="flex items-center border-l border-[#edeae9] px-2 dark:border-[#3d3e40]"><select aria-label={`Assignee for ${task.title}`} value={task.assignee?.id ?? ''} onChange={(event) => onUpdate(task, { assignee_id: event.target.value ? Number(event.target.value) : null })} className="w-full bg-transparent py-1 text-xs outline-none"><option value="">Unassigned</option>{members.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}</select></div>}
+        {options.assignee && <div className="flex min-w-0 items-center gap-1.5 border-l border-[#edeae9] px-2 dark:border-[#3d3e40]">{task.assignee ? <Avatar name={task.assignee.name} src={task.assignee.avatar_url} size="xs" /> : <span title="Unassigned" className="grid size-5 shrink-0 place-items-center rounded-full border border-dashed border-[#a2a0a2]"><Users size={10} /></span>}<select aria-label={`Assignee for ${task.title}`} value={task.assignee?.id ?? ''} onChange={(event) => onUpdate(task, { assignee_id: event.target.value ? Number(event.target.value) : null })} className="min-w-0 flex-1 bg-transparent py-1 text-xs outline-none"><option value="">Unassigned</option>{members.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}</select></div>}
         {options.dueDate && <div className="flex items-center border-l border-[#edeae9] px-2 dark:border-[#3d3e40]"><input aria-label={`Due date for ${task.title}`} type="date" value={task.due_date ?? ''} onChange={(event) => onUpdate(task, { due_date: event.target.value || null })} className="w-full bg-transparent text-xs text-[#6d6e6f] outline-none" /></div>}
         {options.priority && <div className="flex items-center border-l border-[#edeae9] px-2 dark:border-[#3d3e40]"><select aria-label={`Priority for ${task.title}`} value={task.priority} onChange={(event) => onUpdate(task, { priority: event.target.value })} className={`w-full rounded px-2 py-1 text-xs font-semibold outline-none ${priorityClass(task.priority)}`}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="urgent">Urgent</option></select></div>}
         {options.status && <div className="flex items-center border-l border-[#edeae9] px-2 dark:border-[#3d3e40]"><select aria-label={`Status for ${task.title}`} value={task.status} onChange={(event) => onUpdate(task, { status: event.target.value })} className={`w-full rounded px-2 py-1 text-xs font-semibold outline-none ${statusClass(task.status)}`}><option value="not_started">Not started</option><option value="in_progress">In progress</option><option value="blocked">Blocked</option><option value="complete">Done</option></select></div>}
@@ -662,22 +662,54 @@ function InlineAddTask({ onCreate, compact = false }: { onCreate: (title: string
 
 function TaskBoard({ tasks, sections, onOpen, onUpdate, onCreate }: { tasks: Task[]; sections: Section[]; onOpen: (id: number) => void; onUpdate: (task: Task, fields: Record<string, unknown>) => Promise<void>; onCreate: (title: string, isMilestone?: boolean, sectionId?: number | null) => Promise<void> }) {
     const drag = useTaskDrop(tasks, onUpdate);
-    const columns = sections.length > 0
+    const knownSections = new Set(sections.map((section) => section.id));
+    const unsectioned = tasks.filter((task) => !task.section_id || !knownSections.has(task.section_id));
+    const columns: { key: string; title: string; section: Section | undefined; tasks: Task[] }[] = sections.length > 0
         ? sections.map((section) => ({ key: String(section.id), title: section.name, section, tasks: tasks.filter((task) => task.section_id === section.id) }))
         : [{ key: 'all', title: 'Tasks', section: undefined, tasks }];
 
+    // Tasks outside every section (an interrupted import, say) still get a column instead of vanishing.
+    if (sections.length > 0 && unsectioned.length > 0) {
+        columns.unshift({ key: 'none', title: 'No section', section: undefined, tasks: unsectioned });
+    }
+
     return <div className="flex min-h-[60vh] items-start gap-4 overflow-x-auto p-4 sm:p-6">
-        {columns.map((column) => <section key={column.key} className={`flex max-h-[calc(100vh-15rem)] w-72 shrink-0 flex-col rounded-xl bg-[#f7f5f4] transition-colors dark:bg-[#292a2c] ${column.section && drag.over === column.section.id ? 'ring-2 ring-[#4573d2]/50' : ''}`} {...(column.section ? drag.target(column.section.id) : {})}>
+        {columns.map((column) => <section key={column.key} className={`flex max-h-[calc(100vh-15rem)] w-[300px] shrink-0 flex-col rounded-xl bg-[#f7f5f4] transition-colors dark:bg-[#292a2c] ${column.section && drag.over === column.section.id ? 'ring-2 ring-[#4573d2]/50' : ''}`} {...(column.section ? drag.target(column.section.id) : {})}>
             <h2 className="flex items-center gap-2 px-3 pt-3 pb-2 text-sm font-semibold"><span className="truncate">{column.title}</span><span className="text-xs font-normal text-[#8b8c8d]">{column.tasks.length}</span>{column.section?.completes_tasks && <span title="Tasks moved here are marked complete"><CheckCircle2 size={14} className="text-[#00a88b]" /></span>}</h2>
-            <div className="grid gap-2 overflow-y-auto px-3 pb-2">
-                {column.tasks.map((task) => <article key={task.id} draggable onDragStart={(event) => startTaskDrag(event, task)} onClick={() => onOpen(task.id)} className="cursor-grab rounded-lg border border-[#edeae9] bg-white p-3 text-sm shadow-sm transition hover:border-[#cfcbca] active:cursor-grabbing dark:border-[#3d3e40] dark:bg-[#1e1f21]">
-                    <div className="flex items-start gap-2"><button aria-label={`${task.status === 'complete' ? 'Reopen' : 'Complete'} ${task.title}`} onClick={(event) => { event.stopPropagation(); void onUpdate(task, { status: task.status === 'complete' ? 'not_started' : 'complete' }); }} className={`mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border ${task.status === 'complete' ? 'border-[#00a88b] bg-[#00a88b] text-white' : 'border-[#8b8c8d] hover:border-[#00a88b]'}`}>{task.status === 'complete' && <Check size={11} />}</button><span className={`min-w-0 break-words ${task.status === 'complete' ? 'text-[#8b8c8d]' : ''}`}>{task.title}</span></div>
-                    {(task.assignee || task.due_date) && <div className="mt-2 flex items-center justify-between gap-2 pl-6 text-xs text-[#6d6e6f]"><span className="truncate">{task.assignee?.name ?? ''}</span>{task.due_date && <span className="shrink-0">{task.due_date}</span>}</div>}
-                </article>)}
+            <div className="grid min-h-0 auto-rows-max gap-2 overflow-y-auto px-3 pb-2">
+                {column.tasks.map((task) => <BoardCard key={task.id} task={task} onOpen={onOpen} onUpdate={onUpdate} />)}
             </div>
             <div className="px-1 pb-2"><InlineAddTask onCreate={(title) => onCreate(title, false, column.section?.id ?? null)} /></div>
         </section>)}
     </div>;
+}
+
+/**
+ * A board card: optional image cover, completion toggle, title, priority, then assignee, due date and counts.
+ */
+function BoardCard({ task, onOpen, onUpdate }: { task: Task; onOpen: (id: number) => void; onUpdate: (task: Task, fields: Record<string, unknown>) => Promise<void> }) {
+    const done = task.status === 'complete';
+    const today = new Date().toISOString().slice(0, 10);
+    const late = !done && task.due_date !== null && task.due_date < today;
+
+    return <article draggable onDragStart={(event) => startTaskDrag(event, task)} onClick={() => onOpen(task.id)} className="cursor-grab overflow-hidden rounded-lg border border-[#edeae9] bg-white text-sm shadow-sm transition hover:border-[#cfcbca] hover:shadow-md active:cursor-grabbing dark:border-[#3d3e40] dark:bg-[#1e1f21] dark:hover:border-[#565557]">
+        {task.cover_url && <img src={task.cover_url} alt="" loading="lazy" draggable={false} className="block max-h-44 w-full bg-[#f1f0ef] object-cover object-top dark:bg-[#2a2b2d]" onError={(event) => { event.currentTarget.style.display = 'none'; }} />}
+        <div className="grid gap-2.5 p-3">
+            <div className="flex items-start gap-2"><button aria-label={`${done ? 'Reopen' : 'Complete'} ${task.title}`} onClick={(event) => { event.stopPropagation(); void onUpdate(task, { status: done ? 'not_started' : 'complete' }); }} className={`mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border ${done ? 'border-[#00a88b] bg-[#00a88b] text-white' : 'border-[#8b8c8d] hover:border-[#00a88b]'}`}>{done && <Check size={11} />}</button><span className={`min-w-0 break-words leading-snug ${done ? 'text-[#8b8c8d]' : ''}`}>{task.title}</span></div>
+            {task.priority !== 'low' && <span className={`w-fit rounded px-1.5 py-0.5 text-[11px] font-semibold capitalize ${priorityClass(task.priority)}`}>{task.priority}</span>}
+            <div className="flex items-center gap-2 text-xs text-[#6d6e6f] dark:text-[#a2a0a2]">
+                {task.assignee
+                    ? <Avatar name={task.assignee.name} src={task.assignee.avatar_url} size="sm" />
+                    : <span title="Unassigned" className="grid size-6 shrink-0 place-items-center rounded-full border border-dashed border-[#a2a0a2]"><Users size={11} /></span>}
+                {task.due_date && <span className={late ? 'font-semibold text-[#c92f54]' : ''}>{new Date(`${task.due_date}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>}
+                <span className="ml-auto flex items-center gap-2.5">
+                    {(task.subtasks_count ?? 0) > 0 && <span title="Subtasks" className="flex items-center gap-0.5"><ListChecks size={13} />{task.subtasks_count}</span>}
+                    {(task.comments_count ?? 0) > 0 && <span title="Comments" className="flex items-center gap-0.5"><MessageSquare size={13} />{task.comments_count}</span>}
+                    {(task.attachments_count ?? 0) > 0 && <span title="Attachments" className="flex items-center gap-0.5"><Paperclip size={13} />{task.attachments_count}</span>}
+                </span>
+            </div>
+        </div>
+    </article>;
 }
 
 function TaskTimeline({ tasks, onOpen }: { tasks: Task[]; onOpen: (id: number) => void }) {

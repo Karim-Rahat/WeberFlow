@@ -39,8 +39,12 @@ export function initials(name: string): string {
     return name.split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase();
 }
 
-export function Avatar({ name, size = 'md' }: { name: string; size?: 'sm' | 'md' }) {
-    return <span title={name} className={`grid shrink-0 place-items-center rounded-full bg-brand-100 font-bold text-brand-700 dark:bg-brand-900 dark:text-brand-300 ${size === 'sm' ? 'size-6 text-[9px]' : 'size-8 text-[11px]'}`}>{initials(name)}</span>;
+export function Avatar({ name, size = 'md', src }: { name: string; size?: 'xs' | 'sm' | 'md'; src?: string | null }) {
+    const sizing = size === 'xs' ? 'size-5 text-[8px]' : size === 'sm' ? 'size-6 text-[9px]' : 'size-8 text-[11px]';
+    if (src) {
+        return <img src={src} alt={name} title={name} className={`${sizing} shrink-0 rounded-full object-cover`} />;
+    }
+    return <span title={name} className={`grid shrink-0 place-items-center rounded-full bg-brand-100 font-bold text-brand-700 dark:bg-brand-900 dark:text-brand-300 ${sizing}`}>{initials(name)}</span>;
 }
 
 export function PageHeader({ eyebrow, title, description, action }: { eyebrow: string; title: string; description?: string; action?: ReactNode }) {

@@ -67,6 +67,16 @@ class AsanaStyleAutomationTest extends TestCase
         $this->assertSame('Thanks for finishing this!', $task->comments()->value('body'));
     }
 
+    public function test_a_task_added_without_a_section_goes_into_the_first_open_section(): void
+    {
+        $this->done->update(['position' => 0]);
+        $this->todo->update(['position' => 1]);
+        $this->doing->update(['position' => 2]);
+
+        $this->actingAs($this->owner)->postJson("/api/v1/projects/{$this->project->id}/tasks", ['title' => 'Fresh idea'])
+            ->assertCreated()->assertJsonPath('data.section_id', $this->todo->id)->assertJsonPath('data.status', 'not_started');
+    }
+
     public function test_a_task_added_to_done_starts_complete(): void
     {
         $this->actingAs($this->owner)->postJson("/api/v1/projects/{$this->project->id}/tasks", ['title' => 'Already shipped', 'section_id' => $this->done->id])
