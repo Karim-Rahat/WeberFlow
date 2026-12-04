@@ -176,6 +176,12 @@ function AuthScreen({ onAuthenticated }: { onAuthenticated: (user: User) => void
 
             const endpoint = mode === 'register' ? '/api/v1/auth/register' : '/api/v1/auth/login';
             const response = await api<{ data: User }>(endpoint, { method: 'POST', body: JSON.stringify(payload) });
+            // A task or project link opened while signed out should still open after signing in.
+            const openedLink = new URLSearchParams(window.location.search).has('task') || currentProjectRoute() !== null;
+            if (openedLink) {
+                window.location.reload();
+                return;
+            }
             onAuthenticated(response.data);
             window.history.replaceState({}, '', '/app');
         } catch (error) {

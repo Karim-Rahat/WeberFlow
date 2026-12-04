@@ -33,7 +33,7 @@ class TaskAssigned extends Notification implements ShouldQueue
             ->greeting('Hello '.$notifiable->name.',')
             ->line('You were assigned a task in WeberFlow.')
             ->line($this->task->title)
-            ->action('Open task', url('/app?task='.$this->task->id));
+            ->action('Open task', $this->task->appUrl());
     }
 
     public function toArray(object $notifiable): array

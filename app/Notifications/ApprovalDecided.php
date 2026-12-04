@@ -33,7 +33,7 @@ class ApprovalDecided extends Notification implements ShouldQueue
             ->greeting('Hello '.$notifiable->name.',')
             ->line($this->deciderName.' '.$this->decisionText().' your approval request.')
             ->line($this->task->title)
-            ->action('Open task', url('/app?task='.$this->task->id));
+            ->action('Open task', $this->task->appUrl());
     }
 
     public function toArray(object $notifiable): array

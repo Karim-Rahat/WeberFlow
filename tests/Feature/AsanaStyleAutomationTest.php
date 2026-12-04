@@ -8,6 +8,7 @@ use App\Models\Project;
 use App\Models\ProjectSection;
 use App\Models\Task;
 use App\Models\User;
+use App\Notifications\TaskAssigned;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Tests\TestCase;
 
@@ -226,6 +227,25 @@ class AsanaStyleAutomationTest extends TestCase
 
         $this->actingAs($this->owner)->postJson("/api/v1/projects/{$this->project->id}/rules", ['name' => 'Close it', 'trigger' => 'moved_to_section', 'trigger_value' => (string) $this->done->id, 'action' => 'unassign'])
             ->assertCreated();
+    }
+
+    public function test_task_emails_link_to_the_task_inside_its_project(): void
+    {
+        $task = $this->task();
+        $expected = route('projects.open', ['workspace' => $this->owner->currentWorkspace->slug, 'project' => $this->project->id, 'task' => $task->id]);
+
+        $this->assertSame($expected, (new TaskAssigned($task))->toMail($this->owner)->actionUrl);
+    }
+
+    public function test_older_task_links_forward_members_to_the_task_but_not_guests_or_outsiders(): void
+    {
+        $task = $this->task();
+        $outsider = User::factory()->create();
+
+        $this->actingAs($this->owner)->get('/app?task='.$task->id)->assertRedirect($task->appUrl());
+        $this->actingAs($outsider)->get('/app?task='.$task->id)->assertOk()->assertViewIs('app');
+        auth()->logout();
+        $this->get('/app?task='.$task->id)->assertOk()->assertViewIs('app');
     }
 
     /**

@@ -13,7 +13,16 @@ Route::get('/', function (Request $request) {
         : redirect('/flowchart.html');
 })->name('project-flow');
 
-Route::view('/app', 'app')->name('app');
+Route::get('/app', function (Request $request) {
+    // Older emails link to /app?task=ID; send people who may see that task straight to it.
+    $task = $request->integer('task') > 0 ? Task::query()->with('project')->find($request->integer('task')) : null;
+
+    if ($task?->project && $request->user()?->can('view', $task->project)) {
+        return redirect($task->appUrl());
+    }
+
+    return view('app');
+})->name('app');
 
 Route::view('/app/reset-password/{token}', 'app')->name('password.reset');
 

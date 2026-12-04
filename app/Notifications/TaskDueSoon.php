@@ -39,7 +39,7 @@ class TaskDueSoon extends Notification implements ShouldQueue
             ->greeting('Hello '.$notifiable->name.',')
             ->line('This task is due '.$this->dueText().'.')
             ->line($this->task->title)
-            ->action('Open task', url('/app?task='.$this->task->id));
+            ->action('Open task', $this->task->appUrl());
     }
 
     public function toArray(object $notifiable): array

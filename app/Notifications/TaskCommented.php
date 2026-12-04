@@ -29,7 +29,7 @@ class TaskCommented extends Notification implements ShouldQueue
             ->subject(($this->mentioned ? 'You were mentioned: ' : 'New comment: ').$this->comment->task->title)
             ->line($this->comment->author->name.' commented on '.$this->comment->task->title.'.')
             ->line($this->comment->body)
-            ->action('Open task', url('/app?task='.$this->comment->task_id));
+            ->action('Open task', $this->comment->task->appUrl());
     }
 
     public function toArray(object $notifiable): array
