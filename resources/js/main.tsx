@@ -1,5 +1,5 @@
 import { StrictMode, useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { createRoot } from 'react-dom/client';
+import { createRoot, type Root } from 'react-dom/client';
 import { configureEcho } from '@laravel/echo-react';
 import {
     BarChart3,
@@ -14,6 +14,8 @@ import {
     LogOut,
     Menu,
     Moon,
+    PanelLeftClose,
+    PanelLeftOpen,
     Settings,
     ShieldCheck,
     Sun,
@@ -236,6 +238,11 @@ function WorkspaceApp({ user, onUserChange }: { user: User; onUserChange: (user:
     const [projectTarget, setProjectTarget] = useState<{ projectId: number; taskId: number | null; key: number } | null>(null);
     const [theme, setTheme] = useState<'light' | 'dark'>(() => localStorage.getItem('weberflow-theme') === 'dark' ? 'dark' : 'light');
     const [workspaceMenu, setWorkspaceMenu] = useState(false);
+    const [navCollapsed, setNavCollapsed] = useState(() => localStorage.getItem('weberflow-nav-collapsed') === '1');
+
+    useEffect(() => {
+        localStorage.setItem('weberflow-nav-collapsed', navCollapsed ? '1' : '0');
+    }, [navCollapsed]);
 
     useEffect(() => {
         document.documentElement.classList.toggle('dark', theme === 'dark');
@@ -288,30 +295,34 @@ function WorkspaceApp({ user, onUserChange }: { user: User; onUserChange: (user:
     const planningTaskId = projectTarget ? projectTarget.taskId : projectRoute?.taskId ?? null;
 
     return (
-        <div className="min-h-screen lg:grid lg:grid-cols-[252px_1fr]">
+        <div className={`min-h-screen lg:grid lg:transition-[grid-template-columns] lg:duration-200 ${navCollapsed ? 'lg:grid-cols-[68px_minmax(0,1fr)]' : 'lg:grid-cols-[252px_minmax(0,1fr)]'}`}>
             {sidebarOpen && <button aria-label="Close navigation" className="fixed inset-0 z-30 bg-black/35 lg:hidden" onClick={() => setSidebarOpen(false)} />}
-            <aside className={`fixed inset-y-0 left-0 z-40 flex w-[252px] flex-col border-r border-[#dce3dc] bg-white transition-transform dark:border-[#303a33] dark:bg-[#181d1a] lg:sticky lg:top-0 lg:h-screen ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}>
-                <div className="flex h-17 items-center justify-between border-b border-[#dce3dc] px-5 dark:border-[#303a33]"><Brand compact /><button className="lg:hidden" onClick={() => setSidebarOpen(false)}><X size={18} /></button></div>
-                <div className="relative px-3 pt-4">
-                    <button className="flex w-full items-center gap-3 rounded-xl border border-[#dce3dc] bg-[#f7f8f4] p-2.5 text-left dark:border-[#303a33] dark:bg-[#222a25]" onClick={() => setWorkspaceMenu(!workspaceMenu)}>
-                        <span className="grid size-8 place-items-center rounded-lg bg-brand-100 text-xs font-bold text-brand-700 dark:bg-brand-900 dark:text-brand-300">{user.current_workspace.name.slice(0, 2).toUpperCase()}</span>
-                        <span className="min-w-0 flex-1"><strong className="block truncate text-sm">{user.current_workspace.name}</strong><small className="text-[#68736c] dark:text-[#a8b1ab]">{user.current_workspace.role}</small></span><ChevronDown size={15} />
-                    </button>
-                    {workspaceMenu && <Card className="absolute right-3 left-3 top-[70px] z-50 animate-pop-in overflow-hidden p-1">{user.workspaces.map((workspace) => <button key={workspace.id} className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm hover:bg-[#eef1ea] dark:hover:bg-[#222a25]" onClick={() => switchWorkspace(workspace.id)}>{workspace.name}{workspace.id === user.current_workspace.id && <CheckCircle2 size={15} className="text-brand-600" />}</button>)}</Card>}
+            <aside aria-label="Main navigation" className={`fixed inset-y-0 left-0 z-40 flex w-[252px] flex-col border-r border-[#dce3dc] bg-white transition-transform dark:border-[#303a33] dark:bg-[#181d1a] lg:sticky lg:top-0 lg:h-screen lg:w-auto lg:min-w-0 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}>
+                <div className={`flex h-17 items-center justify-between gap-2 border-b border-[#dce3dc] px-5 dark:border-[#303a33] ${navCollapsed ? 'lg:justify-center lg:px-0' : ''}`}>
+                    <span className={navCollapsed ? 'lg:hidden' : ''}><Brand compact /></span>
+                    <button className="rounded-lg p-1.5 lg:hidden" aria-label="Close navigation" onClick={() => setSidebarOpen(false)}><X size={18} /></button>
+                    <button className="hidden rounded-lg p-1.5 text-[#68736c] hover:bg-[#eef1ea] hover:text-[#17221b] dark:text-[#a8b1ab] dark:hover:bg-[#222a25] dark:hover:text-white lg:grid" aria-label={navCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!navCollapsed} title={navCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => { setNavCollapsed(!navCollapsed); setWorkspaceMenu(false); }}>{navCollapsed ? <PanelLeftOpen size={19} /> : <PanelLeftClose size={19} />}</button>
                 </div>
-                <nav className="mt-5 grid flex-1 content-start gap-1 px-3 stagger-children">
-                    <NavButton active={view === 'home'} icon={<Home size={17} />} label="Home" onClick={() => navigate('home')} />
-                    <NavButton active={view === 'inbox'} icon={<Inbox size={17} />} label="Inbox" onClick={() => navigate('inbox')} />
-                    <p className="mt-6 px-3 text-[11px] font-bold uppercase tracking-[.12em] text-[#78827b]">Work</p>
-                    <NavButton active={view === 'planning'} icon={<FolderKanban size={17} />} label="Projects" onClick={() => navigate('planning')} />
-                    <NavButton active={view === 'portfolios'} icon={<Briefcase size={17} />} label="Portfolios" onClick={() => navigate('portfolios')} />
-                    <NavButton active={view === 'goals'} icon={<Target size={17} />} label="Goals" onClick={() => navigate('goals')} />
-                    <NavButton active={view === 'reporting'} icon={<BarChart3 size={17} />} label="Reporting" onClick={() => navigate('reporting')} />
-                    <p className="mt-6 px-3 text-[11px] font-bold uppercase tracking-[.12em] text-[#78827b]">Workspace</p>
-                    <NavButton active={view === 'people'} icon={<Users size={17} />} label="People & teams" onClick={() => navigate('people')} />
-                    {user.is_platform_admin && <><p className="mt-6 px-3 text-[11px] font-bold uppercase tracking-[.12em] text-[#78827b]">Platform</p><NavButton active={view === 'admin'} icon={<ShieldCheck size={17} />} label="Admin" onClick={() => navigate('admin')} /></>}
+                <div className={`relative px-3 pt-4 ${navCollapsed ? 'lg:px-2.5' : ''}`}>
+                    <button title={navCollapsed ? user.current_workspace.name : undefined} className={`flex w-full items-center gap-3 rounded-xl border border-[#dce3dc] bg-[#f7f8f4] p-2.5 text-left dark:border-[#303a33] dark:bg-[#222a25] ${navCollapsed ? 'lg:justify-center lg:border-0 lg:bg-transparent lg:p-1 lg:dark:bg-transparent' : ''}`} onClick={() => setWorkspaceMenu(!workspaceMenu)}>
+                        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-100 text-xs font-bold text-brand-700 dark:bg-brand-900 dark:text-brand-300">{user.current_workspace.name.slice(0, 2).toUpperCase()}</span>
+                        <span className={`min-w-0 flex-1 ${navCollapsed ? 'lg:hidden' : ''}`}><strong className="block truncate text-sm">{user.current_workspace.name}</strong><small className="text-[#68736c] dark:text-[#a8b1ab]">{user.current_workspace.role}</small></span><ChevronDown size={15} className={navCollapsed ? 'lg:hidden' : ''} />
+                    </button>
+                    {workspaceMenu && <Card className={`absolute right-3 left-3 top-[70px] z-50 animate-pop-in overflow-hidden p-1 ${navCollapsed ? 'lg:right-auto lg:left-full lg:top-4 lg:ml-1 lg:w-60' : ''}`}>{user.workspaces.map((workspace) => <button key={workspace.id} className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm hover:bg-[#eef1ea] dark:hover:bg-[#222a25]" onClick={() => switchWorkspace(workspace.id)}>{workspace.name}{workspace.id === user.current_workspace.id && <CheckCircle2 size={15} className="text-brand-600" />}</button>)}</Card>}
+                </div>
+                <nav className={`mt-5 grid flex-1 content-start gap-1 overflow-y-auto px-3 stagger-children ${navCollapsed ? 'lg:px-2.5' : ''}`}>
+                    <NavButton collapsed={navCollapsed} active={view === 'home'} icon={<Home size={17} />} label="Home" onClick={() => navigate('home')} />
+                    <NavButton collapsed={navCollapsed} active={view === 'inbox'} icon={<Inbox size={17} />} label="Inbox" onClick={() => navigate('inbox')} />
+                    <NavHeading collapsed={navCollapsed}>Work</NavHeading>
+                    <NavButton collapsed={navCollapsed} active={view === 'planning'} icon={<FolderKanban size={17} />} label="Projects" onClick={() => navigate('planning')} />
+                    <NavButton collapsed={navCollapsed} active={view === 'portfolios'} icon={<Briefcase size={17} />} label="Portfolios" onClick={() => navigate('portfolios')} />
+                    <NavButton collapsed={navCollapsed} active={view === 'goals'} icon={<Target size={17} />} label="Goals" onClick={() => navigate('goals')} />
+                    <NavButton collapsed={navCollapsed} active={view === 'reporting'} icon={<BarChart3 size={17} />} label="Reporting" onClick={() => navigate('reporting')} />
+                    <NavHeading collapsed={navCollapsed}>Workspace</NavHeading>
+                    <NavButton collapsed={navCollapsed} active={view === 'people'} icon={<Users size={17} />} label="People & teams" onClick={() => navigate('people')} />
+                    {user.is_platform_admin && <><NavHeading collapsed={navCollapsed}>Platform</NavHeading><NavButton collapsed={navCollapsed} active={view === 'admin'} icon={<ShieldCheck size={17} />} label="Admin" onClick={() => navigate('admin')} /></>}
                 </nav>
-                <div className="grid gap-1 border-t border-[#dce3dc] p-3 dark:border-[#303a33]"><NavButton active={view === 'settings'} icon={<Settings size={17} />} label="Settings" onClick={() => navigate('settings')} /><NavButton icon={<LogOut size={17} />} label="Sign out" onClick={logout} /></div>
+                <div className={`grid gap-1 border-t border-[#dce3dc] p-3 dark:border-[#303a33] ${navCollapsed ? 'lg:p-2.5' : ''}`}><NavButton collapsed={navCollapsed} active={view === 'settings'} icon={<Settings size={17} />} label="Settings" onClick={() => navigate('settings')} /><NavButton collapsed={navCollapsed} icon={<LogOut size={17} />} label="Sign out" onClick={logout} /></div>
             </aside>
 
             <div className="min-w-0">
@@ -365,8 +376,15 @@ function SettingsViewV2({ user, onUserChange }: { user: User; onUserChange: (use
 }
 
 function Brand({ inverse = false }: { inverse?: boolean; compact?: boolean }) { return <a href="/app" className={`inline-flex items-center gap-2.5 font-bold tracking-tight ${inverse ? 'text-white' : ''}`}><span className={`grid size-8 grid-cols-3 items-end gap-0.5 rounded-[10px] p-2 ${inverse ? 'bg-white' : 'bg-brand-600 dark:bg-brand-300'}`}><span className={`h-1.5 rounded-sm ${inverse ? 'bg-brand-900' : 'bg-white dark:bg-brand-900'}`} /><span className={`h-4 rounded-sm ${inverse ? 'bg-brand-900' : 'bg-white dark:bg-brand-900'}`} /><span className={`h-2.5 rounded-sm ${inverse ? 'bg-brand-900' : 'bg-white dark:bg-brand-900'}`} /></span><span>WeberFlow</span></a>; }
-function NavButton({ icon, label, badge, active, onClick }: { icon: ReactNode; label: string; badge?: string; active?: boolean; onClick?: () => void }) { return <button className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm ${active ? 'bg-brand-50 font-bold text-brand-700 dark:bg-brand-900 dark:text-brand-300' : 'text-[#536058] hover:bg-[#eef1ea] dark:text-[#b4bdb7] dark:hover:bg-[#222a25]'}`} onClick={onClick}>{icon}<span className="flex-1">{label}</span>{badge && <span className="rounded-full bg-brand-100 px-1.5 text-[10px] font-bold text-brand-700">{badge}</span>}</button>; }
+/**
+ * A sidebar link. When the sidebar is collapsed (desktop only) it shows just its icon, with the label as a tooltip.
+ */
+function NavButton({ icon, label, badge, active, collapsed = false, onClick }: { icon: ReactNode; label: string; badge?: string; active?: boolean; collapsed?: boolean; onClick?: () => void }) { return <button title={collapsed ? label : undefined} aria-label={label} aria-current={active ? 'page' : undefined} className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm ${collapsed ? 'lg:justify-center lg:px-0' : ''} ${active ? 'bg-brand-50 font-bold text-brand-700 dark:bg-brand-900 dark:text-brand-300' : 'text-[#536058] hover:bg-[#eef1ea] dark:text-[#b4bdb7] dark:hover:bg-[#222a25]'}`} onClick={onClick}><span className="shrink-0">{icon}</span><span className={`flex-1 truncate ${collapsed ? 'lg:hidden' : ''}`}>{label}</span>{badge && <span className={`rounded-full bg-brand-100 px-1.5 text-[10px] font-bold text-brand-700 ${collapsed ? 'lg:hidden' : ''}`}>{badge}</span>}</button>; }
+function NavHeading({ collapsed, children }: { collapsed: boolean; children: ReactNode }) { return collapsed ? <><p className="mt-6 px-3 text-[11px] font-bold uppercase tracking-[.12em] text-[#78827b] lg:hidden">{children}</p><hr className="mx-2 my-2 hidden border-[#dce3dc] dark:border-[#303a33] lg:block" /></> : <p className="mt-6 px-3 text-[11px] font-bold uppercase tracking-[.12em] text-[#78827b]">{children}</p>; }
 
-const root = document.getElementById('app');
-if (!root) throw new Error('WeberFlow application root was not found.');
-createRoot(root).render(<StrictMode><App /></StrictMode>);
+const container = document.getElementById('app');
+if (!container) throw new Error('WeberFlow application root was not found.');
+// In development, hot reload can run this file again; reuse the existing root instead of mounting a second one.
+const appWindow = window as Window & { weberflowRoot?: Root };
+appWindow.weberflowRoot ??= createRoot(container);
+appWindow.weberflowRoot.render(<StrictMode><App /></StrictMode>);

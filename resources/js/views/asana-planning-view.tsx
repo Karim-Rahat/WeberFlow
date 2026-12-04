@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent, type ReactNode } from 'react';
-import { CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight, Filter, LayoutDashboard, List, MoreHorizontal, PanelLeftOpen, Pencil, Plus, Search, SlidersHorizontal, Star, Trash2, Users, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type DragEvent, type FormEvent, type ReactNode } from 'react';
+import { CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight, Filter, LayoutDashboard, List, ListChecks, MessageSquare, MoreHorizontal, PanelLeftOpen, Paperclip, Pencil, Plus, Search, SlidersHorizontal, Star, Trash2, Users, X } from 'lucide-react';
+import { ResizeHandle, useResizableWidth } from '../components/resize-handle';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { useEcho } from '@laravel/echo-react';
@@ -55,6 +56,7 @@ export function AsanaPlanningView({ workspace, currentUserId, initialProjectId =
     const [notice, setNotice] = useState('');
     const [showNewProject, setShowNewProject] = useState(false);
     const [projectDrawer, setProjectDrawer] = useState(false);
+    const projectList = useResizableWidth('weberflow-project-list-width', 270, 220, 480);
 
     useEffect(() => {
         if (!projectDrawer) {
@@ -360,7 +362,8 @@ export function AsanaPlanningView({ workspace, currentUserId, initialProjectId =
     const currentStatus = projectStatuses.find((option) => option.value === (selected?.status ?? 'on_track')) ?? projectStatuses[0];
 
     return <main className="min-h-[calc(100vh-4.25rem)] bg-white text-[#1e1f21] dark:bg-[#1e1f21] dark:text-[#f5f4f3]">
-        <div className="grid min-h-[calc(100vh-4.25rem)] lg:grid-cols-[270px_minmax(0,1fr)]">
+        <div className="relative grid min-h-[calc(100vh-4.25rem)] lg:grid-cols-[var(--project-list-width)_minmax(0,1fr)]" style={{ '--project-list-width': `${projectList.width}px` } as CSSProperties}>
+            <ResizeHandle label="Resize project list" width={projectList.width} min={projectList.min} max={projectList.max} onResize={projectList.setWidth} onReset={projectList.reset} className="left-(--project-list-width) hidden lg:block" />
             {projectDrawer && <button aria-label="Close projects" className="fixed inset-0 z-40 bg-black/40 animate-fade-in lg:hidden" onClick={() => setProjectDrawer(false)} />}
             <aside id="project-drawer" aria-label="Projects" className={`fixed inset-y-0 left-0 z-50 w-[86vw] max-w-[300px] min-w-0 overflow-y-auto overscroll-contain border-r border-[#edeae9] bg-[#f7f5f4] transition-transform duration-300 ease-out dark:border-[#3d3e40] dark:bg-[#292a2c] lg:sticky lg:top-17 lg:z-auto lg:h-[calc(100vh-4.25rem)] lg:w-auto lg:max-w-none lg:translate-x-0 lg:shadow-none lg:transition-none ${projectDrawer ? 'translate-x-0 shadow-2xl' : '-translate-x-full'}`}>
                 <div className="flex items-center justify-between border-b border-[#edeae9] px-4 py-4 dark:border-[#3d3e40]">
