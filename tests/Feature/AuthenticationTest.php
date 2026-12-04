@@ -9,6 +9,7 @@ use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\URL;
 use Tests\TestCase;
 
 class AuthenticationTest extends TestCase
@@ -109,6 +110,31 @@ class AuthenticationTest extends TestCase
     public function test_profile_endpoint_requires_authentication(): void
     {
         $this->getJson('/api/v1/me')->assertUnauthorized();
+    }
+
+    public function test_the_verification_link_works_without_being_signed_in(): void
+    {
+        $user = User::factory()->unverified()->create();
+
+        $this->get($this->verificationUrl($user))->assertRedirect('/app?verified=1');
+
+        $this->assertTrue($user->fresh()->hasVerifiedEmail());
+        $this->assertGuest();
+    }
+
+    public function test_the_verification_link_rejects_a_tampered_hash_or_signature(): void
+    {
+        $user = User::factory()->unverified()->create();
+
+        $this->get(URL::temporarySignedRoute('verification.verify', now()->addHour(), ['id' => $user->id, 'hash' => sha1('someone@else.com')]))->assertForbidden();
+        $this->get($this->verificationUrl($user).'0')->assertForbidden();
+
+        $this->assertFalse($user->fresh()->hasVerifiedEmail());
+    }
+
+    private function verificationUrl(User $user): string
+    {
+        return URL::temporarySignedRoute('verification.verify', now()->addHour(), ['id' => $user->id, 'hash' => sha1($user->getEmailForVerification())]);
     }
 
     private function createUserWithWorkspace(string $email): User

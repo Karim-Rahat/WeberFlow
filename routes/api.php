@@ -50,6 +50,11 @@ Route::prefix('v1')->group(function (): void {
         Route::post('/auth/reset-password', NewPasswordController::class)->name('password.store');
     });
 
+    // The signed link proves who it is for, so it works in any browser, signed in or not.
+    Route::get('/email/verify/{id}/{hash}', VerifyEmailController::class)
+        ->middleware(['signed', 'throttle:6,1'])
+        ->name('verification.verify');
+
     Route::middleware('auth:sanctum')->group(function (): void {
         Route::delete('/auth/session', [SessionController::class, 'destroy'])->name('api.auth.logout');
         Route::get('/me', [ProfileController::class, 'show'])->name('api.profile.show');
@@ -59,9 +64,6 @@ Route::prefix('v1')->group(function (): void {
         Route::post('/saved-searches', [SavedSearchController::class, 'store'])->name('api.saved-searches.store');
         Route::delete('/saved-searches/{savedSearch}', [SavedSearchController::class, 'destroy'])->name('api.saved-searches.destroy');
 
-        Route::get('/email/verify/{id}/{hash}', VerifyEmailController::class)
-            ->middleware('signed')
-            ->name('verification.verify');
         Route::post('/email/verification-notification', EmailVerificationNotificationController::class)
             ->middleware('throttle:auth-email')
             ->name('verification.send');

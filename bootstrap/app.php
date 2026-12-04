@@ -16,6 +16,8 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->statefulApi();
+        // The app has no separate login page: its sign-in screen lives at /app.
+        $middleware->redirectGuestsTo('/app');
         $middleware->alias(['platform-admin' => EnsurePlatformAdmin::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
