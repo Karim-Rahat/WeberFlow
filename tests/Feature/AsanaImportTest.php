@@ -81,6 +81,32 @@ class AsanaImportTest extends TestCase
         $this->assertSame(1, Attachment::query()->whereNotNull('asana_gid')->count());
     }
 
+    public function test_named_projects_are_fetched_directly_without_listing_workspaces(): void
+    {
+        $owner = $this->createUserWithWorkspace();
+        $this->fakeAsana();
+
+        $this->artisan('asana:import', ['email' => $owner->email, '--project' => ['P1']])->assertSuccessful();
+
+        $project = Project::query()->where('asana_gid', 'P1')->sole();
+        $this->assertSame(['To do', 'Done'], $project->sections()->orderBy('position')->pluck('name')->all());
+        $this->assertSame(2, $project->tasks()->whereNull('parent_id')->whereNotNull('section_id')->count());
+        Http::assertNotSent(fn ($request): bool => str_contains($request->url(), '/workspaces'));
+    }
+
+    public function test_sections_missing_from_the_project_list_are_created_from_the_tasks(): void
+    {
+        $owner = $this->createUserWithWorkspace();
+        Http::fake(['app.asana.com/api/1.0/projects/P1/sections*' => Http::response(['data' => []])]);
+        $this->fakeAsana();
+
+        $this->artisan('asana:import', ['email' => $owner->email])->assertSuccessful();
+
+        $project = Project::query()->where('asana_gid', 'P1')->sole();
+        $this->assertSame(['To do'], $project->sections()->pluck('name')->all());
+        $this->assertSame(2, $project->tasks()->whereNull('parent_id')->whereNotNull('section_id')->count());
+    }
+
     public function test_inventory_backup_creates_listed_projects_that_a_later_import_fills_in(): void
     {
         config(['services.asana.token' => null]);
@@ -127,13 +153,17 @@ class AsanaImportTest extends TestCase
         $task = fn (string $gid, string $name, array $overrides = []): array => [
             'gid' => $gid, 'name' => $name, 'notes' => '', 'completed' => false, 'completed_at' => null, 'created_at' => '2026-11-02T09:00:00.000Z',
             'due_on' => null, 'start_on' => null, 'resource_subtype' => 'default_task', 'num_subtasks' => 0, 'assignee' => null,
-            'memberships' => [['project' => ['gid' => 'P1'], 'section' => ['gid' => 'SEC1']]], 'dependencies' => [], 'custom_fields' => [],
+            'memberships' => [['project' => ['gid' => 'P1'], 'section' => ['gid' => 'SEC1', 'name' => 'To do']]], 'dependencies' => [], 'custom_fields' => [],
             ...$overrides,
         ];
 
         Http::fake([
             "{$api}/workspaces*" => Http::response(['data' => [['gid' => 'W1', 'name' => 'Company']]]),
             "{$api}/projects/P1/sections*" => Http::response(['data' => [['gid' => 'SEC1', 'name' => 'To do'], ['gid' => 'SEC2', 'name' => 'Done']]]),
+            "{$api}/projects/P1?*" => Http::response(['data' => [
+                'gid' => 'P1', 'name' => 'Bug Tracking', 'notes' => 'Portal bugs', 'archived' => false, 'privacy_setting' => 'private',
+                'start_on' => null, 'due_on' => '2026-12-31', 'created_at' => '2026-10-01T00:00:00.000Z', 'current_status_update' => ['status_type' => 'at_risk'],
+            ]]),
             "{$api}/projects*" => Http::response(['data' => [[
                 'gid' => 'P1', 'name' => 'Bug Tracking', 'notes' => 'Portal bugs', 'archived' => false, 'privacy_setting' => 'private',
                 'start_on' => null, 'due_on' => '2026-12-31', 'created_at' => '2026-10-01T00:00:00.000Z', 'current_status_update' => ['status_type' => 'at_risk'],

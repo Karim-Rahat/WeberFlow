@@ -32,7 +32,7 @@ use RuntimeException;
 #[Description('Copy projects, sections, tasks, subtasks, comments, attachments and dependencies from Asana')]
 class ImportFromAsana extends Command
 {
-    private const TASK_FIELDS = 'name,notes,completed,completed_at,created_at,due_on,start_on,resource_subtype,approval_status,num_subtasks,assignee.email,assignee.name,memberships.project.gid,memberships.section.gid,dependencies.gid,custom_fields.name,custom_fields.display_value';
+    private const TASK_FIELDS = 'name,notes,completed,completed_at,created_at,due_on,start_on,resource_subtype,approval_status,num_subtasks,assignee.email,assignee.name,memberships.project.gid,memberships.section.gid,memberships.section.name,dependencies.gid,custom_fields.name,custom_fields.display_value';
 
     private AsanaClient $asana;
 
@@ -145,24 +145,26 @@ class ImportFromAsana extends Command
      */
     private function asanaProjects(): array
     {
+        $projectFields = 'name,notes,archived,privacy_setting,start_on,due_on,created_at,current_status_update.status_type';
+
+        // Named projects are fetched directly instead of listing every project in every workspace.
+        if ($this->option('project') !== []) {
+            return array_map(fn (string $gid): array => $this->asana->get("/projects/{$gid}", ['opt_fields' => $projectFields]), $this->option('project'));
+        }
+
         $workspaceIds = $this->option('asana-workspace')
             ? [$this->option('asana-workspace')]
             : array_column($this->asana->all('/workspaces'), 'gid');
-        $onlyProjects = $this->option('project');
         $projects = [];
 
         foreach ($workspaceIds as $workspaceId) {
-            $query = ['workspace' => $workspaceId, 'opt_fields' => 'name,notes,archived,privacy_setting,start_on,due_on,created_at,current_status_update.status_type'];
+            $query = ['workspace' => $workspaceId, 'opt_fields' => $projectFields];
 
             if (! $this->option('archived')) {
                 $query['archived'] = 'false';
             }
 
-            foreach ($this->asana->all('/projects', $query) as $project) {
-                if ($onlyProjects === [] || in_array($project['gid'], $onlyProjects, true)) {
-                    $projects[] = $project;
-                }
-            }
+            array_push($projects, ...$this->asana->all('/projects', $query));
         }
 
         return $projects;
@@ -201,7 +203,18 @@ class ImportFromAsana extends Command
         $tasks = $this->asana->all('/tasks', ['project' => $asanaProject['gid'], 'opt_fields' => self::TASK_FIELDS]);
 
         foreach ($tasks as $position => $asanaTask) {
-            $sectionGid = collect($asanaTask['memberships'] ?? [])->firstWhere('project.gid', $asanaProject['gid'])['section']['gid'] ?? null;
+            $asanaSection = collect($asanaTask['memberships'] ?? [])->firstWhere('project.gid', $asanaProject['gid'])['section'] ?? null;
+            $sectionGid = $asanaSection['gid'] ?? null;
+
+            // Asana sometimes lists no sections for a project whose tasks still sit in them: create those from the task.
+            if ($sectionGid !== null && ! isset($sectionIds[$sectionGid])) {
+                $sectionIds[$sectionGid] = ProjectSection::query()->firstOrCreate(
+                    ['project_id' => $project->id, 'asana_gid' => $sectionGid],
+                    ['name' => Str::limit(($asanaSection['name'] ?? '') ?: 'Untitled section', 250, ''), 'position' => (int) $project->sections()->max('position') + 1],
+                )->id;
+                $this->totals['sections']++;
+            }
+
             $this->importTask($asanaTask, $project, $sectionIds[$sectionGid] ?? null, null, $position);
         }
 
