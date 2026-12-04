@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { useEcho } from '@laravel/echo-react';
-import { Activity, ArrowUp, CalendarDays, Check, ChevronDown, Circle, ClipboardCheck, Download, Expand, Link2, LoaderCircle, MoreHorizontal, Paperclip, Play, Plus, Share2, Smile, Square, Star, Timer, Trash2, UserRound, X } from 'lucide-react';
+import { Activity, CalendarDays, Check, ChevronDown, Circle, ClipboardCheck, Download, Expand, Link2, LoaderCircle, MoreHorizontal, Paperclip, Play, Plus, Share2, Square, Star, Timer, Trash2, UserRound, X } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
+import type { JSONContent } from '@tiptap/core';
+import { RichCommentEditor, RichTextView } from '../components/rich-text-editor';
 import { request, type Task, type Workspace } from './planning-view';
 
 type Member = { id: number; name: string; email: string };
-type Comment = { id: number; body: string; author: { id: number; name: string }; created_at: string };
+type Comment = { id: number; body: string; content?: JSONContent | null; author: { id: number; name: string }; created_at: string };
 type Attachment = { id: number; name: string; size: number; url: string };
 type ActivityItem = { id: number; event: string; actor: string | null; created_at: string };
 type CustomFieldValue = { id: number; name: string; type: string; value: string | null };
@@ -70,15 +72,6 @@ export function AsanaTaskDetail({ taskId, projectId, workspace, onClose, onChang
         setMessage(confirmation);
     }
 
-    async function addComment(event: FormEvent<HTMLFormElement>) {
-        event.preventDefault();
-        const form = event.currentTarget;
-        const body = String(new FormData(form).get('body') ?? '');
-        await request(`/api/v1/tasks/${taskId}/comments`, { method: 'POST', body: JSON.stringify({ body }) });
-        form.reset();
-        await load();
-        setTab('comments');
-    }
 
     async function addSubtask(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -217,14 +210,14 @@ export function AsanaTaskDetail({ taskId, projectId, workspace, onClose, onChang
                         <section><div className="mb-3 flex items-center gap-2"><h3 className="text-sm font-semibold">Attachments</h3><label className="grid size-7 place-items-center rounded-md hover:bg-[#f1f0ef] dark:hover:bg-[#292a2c]"><Plus size={16} /><input form="task-attachment-form" name="file" type="file" className="hidden" onChange={(event) => event.currentTarget.form?.requestSubmit()} /></label></div><div className="grid gap-2 sm:grid-cols-2">{task.attachments.map((file) => <div key={file.id} className="flex items-center gap-3 rounded-lg border border-[#edeae9] p-3 dark:border-[#3d3e40]"><Paperclip size={17} className="text-[#6d6e6f]" /><a href={file.url} className="min-w-0 flex-1 truncate text-sm font-semibold">{file.name}</a><a href={file.url} aria-label={`Download ${file.name}`}><Download size={15} /></a><button aria-label={`Delete ${file.name}`} onClick={() => removeAttachment(file.id)}><X size={15} /></button></div>)}</div><form id="task-attachment-form" onSubmit={upload} className="hidden" /></section>
 
                         <section><div className="flex items-center justify-between border-b border-[#edeae9] dark:border-[#3d3e40]"><div className="flex gap-1"><button onClick={() => setTab('comments')} className={`px-3 py-2 text-sm font-semibold ${tab === 'comments' ? 'border-b-2 border-[#4573d2] text-[#4573d2]' : 'text-[#6d6e6f]'}`}>Comments</button><button onClick={() => setTab('activity')} className={`px-3 py-2 text-sm font-semibold ${tab === 'activity' ? 'border-b-2 border-[#4573d2] text-[#4573d2]' : 'text-[#6d6e6f]'}`}>All activity</button></div><span className="text-xs text-[#6d6e6f]">Oldest</span></div>
-                            <div className="grid gap-4 py-4">{tab === 'comments' ? task.comments.map((comment) => <article key={comment.id} className="flex gap-3"><Avatar name={comment.author.name} /><div><p className="text-sm"><strong>{comment.author.name}</strong> <span className="text-xs text-[#6d6e6f]">{new Date(comment.created_at).toLocaleString()}</span></p><p className="mt-1 whitespace-pre-wrap text-sm leading-6">{comment.body}</p></div></article>) : task.activity.map((item) => <article key={item.id} className="flex gap-3"><Avatar name={item.actor ?? 'System'} /><p className="text-sm"><strong>{item.actor ?? 'System'}</strong> {activityText(item.event)} <span className="text-xs text-[#6d6e6f]">{new Date(item.created_at).toLocaleString()}</span></p></article>)}</div>
+                            <div className="grid gap-4 py-4">{tab === 'comments' ? task.comments.map((comment) => <article key={comment.id} className="flex gap-3"><Avatar name={comment.author.name} /><div className="min-w-0 flex-1"><p className="text-sm"><strong>{comment.author.name}</strong> <span className="text-xs text-[#6d6e6f]">{new Date(comment.created_at).toLocaleString()}</span></p><div className="mt-1">{comment.content ? <RichTextView content={comment.content} /> : <p className="whitespace-pre-wrap text-sm leading-6">{comment.body}</p>}</div></div></article>) : task.activity.map((item) => <article key={item.id} className="flex gap-3"><Avatar name={item.actor ?? 'System'} /><p className="text-sm"><strong>{item.actor ?? 'System'}</strong> {activityText(item.event)} <span className="text-xs text-[#6d6e6f]">{new Date(item.created_at).toLocaleString()}</span></p></article>)}</div>
                         </section>
 
                         <button onClick={deleteTask} className="flex w-fit items-center gap-2 text-sm font-semibold text-[#b43232]"><Trash2 size={16} />Delete task</button>
                     </div>
                 </div>
 
-                <form onSubmit={addComment} className="shrink-0 border-t border-[#edeae9] bg-white p-4 dark:border-[#3d3e40] dark:bg-[#1e1f21]"><div className="mx-auto max-w-[690px] rounded-xl border border-[#cfcbca] p-3 focus-within:border-[#4573d2] dark:border-[#565557]"><textarea name="body" required rows={2} placeholder="Add a comment or @mention a teammate" className="w-full resize-none bg-transparent text-sm outline-none" /><div className="mt-2 flex items-center justify-between text-[#6d6e6f]"><div className="flex gap-1"><button type="button" className="rounded p-1.5 hover:bg-[#f1f0ef] dark:hover:bg-[#292a2c]"><Plus size={17} /></button><button type="button" className="rounded p-1.5 hover:bg-[#f1f0ef] dark:hover:bg-[#292a2c]"><Smile size={17} /></button><button type="button" className="rounded p-1.5 hover:bg-[#f1f0ef] dark:hover:bg-[#292a2c]">@</button><button type="button" className="rounded p-1.5 hover:bg-[#f1f0ef] dark:hover:bg-[#292a2c]"><Star size={17} /></button></div><button aria-label="Post comment" className="grid size-8 place-items-center rounded-lg bg-[#4573d2] text-white"><ArrowUp size={17} /></button></div></div></form>
+                <CommentComposer taskId={taskId} members={members} onPosted={async () => { await load(); setTab('comments'); }} onAttached={load} />
             </>}
         </aside>
     </div>;
@@ -258,6 +251,28 @@ function formatDuration(minutes: number): string {
     const hours = Math.floor(minutes / 60);
     const rest = minutes % 60;
     return hours ? `${hours}h${rest ? ` ${rest}m` : ''}` : `${rest}m`;
+}
+
+/**
+ * The comment box at the bottom of the task panel. Images and files picked in it are attached to the task and linked from the comment.
+ */
+function CommentComposer({ taskId, members, onPosted, onAttached }: { taskId: number; members: Member[]; onPosted: () => Promise<void>; onAttached: () => Promise<void> }) {
+    async function upload(file: File) {
+        const form = new FormData();
+        form.append('file', file);
+        const { data } = await request<{ data: { id: number; name: string } }>(`/api/v1/tasks/${taskId}/attachments`, { method: 'POST', body: form });
+        await onAttached();
+        return { url: `/api/v1/attachments/${data.id}`, name: data.name };
+    }
+
+    async function post(comment: { body: string; content: JSONContent }) {
+        await request(`/api/v1/tasks/${taskId}/comments`, { method: 'POST', body: JSON.stringify(comment) });
+        await onPosted();
+    }
+
+    return <div className="shrink-0 border-t border-[#edeae9] bg-white p-4 dark:border-[#3d3e40] dark:bg-[#1e1f21]">
+        <div className="mx-auto max-w-[690px]"><RichCommentEditor members={members} placeholder="Add a comment or @mention a teammate" onSubmit={post} onUpload={upload} /></div>
+    </div>;
 }
 
 function DetailRow({ label, icon, children }: { label: string; icon: ReactNode; children: ReactNode }) {

@@ -8,6 +8,7 @@ use App\Models\Project;
 use App\Models\Task;
 use App\Models\User;
 use App\Notifications\TaskAssigned;
+use App\Notifications\TaskCommented;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Event;
@@ -47,6 +48,39 @@ class ReleaseOneCoreWorkTest extends TestCase
         $response->assertCreated()->assertJsonPath('data.body', 'Ready for review.');
         $this->assertDatabaseHas('comments', ['task_id' => $task->id, 'author_id' => $member->id, 'body' => 'Ready for review.']);
         $this->assertDatabaseHas('activity_logs', ['task_id' => $task->id, 'event' => 'comment.created']);
+    }
+
+    public function test_formatted_comments_keep_their_content_and_notify_people_mentioned_with_the_picker(): void
+    {
+        Notification::fake();
+        [$owner, $member, $project] = $this->workspaceTeam();
+        $outsider = $this->createUserWithWorkspace('outsider@example.com');
+        $task = Task::factory()->create(['workspace_id' => $project->workspace_id, 'project_id' => $project->id, 'creator_id' => $owner->id]);
+        $content = ['type' => 'doc', 'content' => [
+            ['type' => 'heading', 'attrs' => ['level' => 2], 'content' => [['type' => 'text', 'text' => 'Review']]],
+            ['type' => 'paragraph', 'content' => [
+                ['type' => 'mention', 'attrs' => ['id' => (string) $member->id, 'label' => $member->name]],
+                ['type' => 'mention', 'attrs' => ['id' => (string) $outsider->id, 'label' => $outsider->name]],
+                ['type' => 'text', 'text' => ' please check', 'marks' => [['type' => 'bold']]],
+            ]],
+        ]];
+
+        $this->actingAs($owner)->postJson('/api/v1/tasks/'.$task->id.'/comments', ['body' => 'Review @'.$member->name.' please check', 'content' => $content])
+            ->assertCreated()
+            ->assertJsonPath('data.content.content.0.type', 'heading');
+
+        $this->actingAs($owner)->getJson('/api/v1/tasks/'.$task->id)->assertJsonPath('data.comments.0.content.content.1.content.2.marks.0.type', 'bold');
+        Notification::assertSentTo($member, TaskCommented::class, fn (TaskCommented $notification): bool => $notification->mentioned);
+        Notification::assertNotSentTo($outsider, TaskCommented::class);
+    }
+
+    public function test_comments_need_text_or_formatted_content(): void
+    {
+        [$owner, , $project] = $this->workspaceTeam();
+        $task = Task::factory()->create(['workspace_id' => $project->workspace_id, 'project_id' => $project->id, 'creator_id' => $owner->id]);
+
+        $this->actingAs($owner)->postJson('/api/v1/tasks/'.$task->id.'/comments', [])->assertJsonValidationErrors(['body', 'content']);
+        $this->actingAs($owner)->postJson('/api/v1/tasks/'.$task->id.'/comments', ['content' => ['type' => 'script']])->assertJsonValidationErrors('content.type');
     }
 
     public function test_owner_uploads_private_task_attachment(): void

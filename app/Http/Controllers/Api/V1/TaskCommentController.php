@@ -25,12 +25,18 @@ class TaskCommentController extends Controller
     public function store(StoreCommentRequest $request, Task $task, RunAutomationRules $runAutomationRules): JsonResponse
     {
         $this->authorizeTask($request, $task, 'comment');
-        $comment = $task->comments()->create(['workspace_id' => $task->workspace_id, 'author_id' => $request->user()->id, 'body' => $request->string('body')->toString()]);
+        $comment = $task->comments()->create([
+            'workspace_id' => $task->workspace_id,
+            'author_id' => $request->user()->id,
+            'body' => $request->string('body')->toString(),
+            'content' => $request->validated('content'),
+        ]);
         $task->activities()->create(['workspace_id' => $task->workspace_id, 'actor_id' => $request->user()->id, 'event' => 'comment.created', 'metadata' => ['comment_id' => $comment->id]]);
 
         preg_match_all('/@([A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,})/i', $comment->body, $matches);
         $mentioned = User::query()
-            ->whereIn('email', array_unique($matches[1] ?? []))
+            ->where(fn ($query) => $query->whereIn('email', array_unique($matches[1] ?? []))->orWhereIn('id', $comment->mentionedUserIds()))
+            ->whereKeyNot($request->user()->id)
             ->whereHas('workspaces', fn ($query) => $query->whereKey($task->workspace_id))
             ->get();
         $recipients = $mentioned;
