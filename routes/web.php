@@ -1,8 +1,17 @@
 <?php
 
+use App\Http\Controllers\Api\V1\MessageController;
+use App\Http\Controllers\Api\V1\ProjectTaskCsvController;
+use App\Http\Controllers\Api\V1\TaskAttachmentController;
+use App\Models\Task;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
-Route::redirect('/', '/flowchart.html')->name('project-flow');
+Route::get('/', function (Request $request) {
+    return $request->filled('invite')
+        ? redirect()->route('app', ['invite' => $request->string('invite')->toString()])
+        : redirect('/flowchart.html');
+})->name('project-flow');
 
 Route::view('/app', 'app')->name('app');
 

@@ -143,9 +143,10 @@ function App() {
 
 function AuthScreen({ onAuthenticated }: { onAuthenticated: (user: User) => void }) {
     const resetMatch = window.location.pathname.match(/^\/app\/reset-password\/([^/]+)$/);
-    const [mode, setMode] = useState<AuthMode>(resetMatch ? 'reset' : 'login');
+    const inviteEmail = new URLSearchParams(window.location.search).get('invite') ?? '';
+    const [mode, setMode] = useState<AuthMode>(resetMatch ? 'reset' : inviteEmail ? 'register' : 'login');
     const [busy, setBusy] = useState(false);
-    const [message, setMessage] = useState('');
+    const [message, setMessage] = useState(() => new URLSearchParams(window.location.search).get('verified') === '1' ? 'Your email is verified. Sign in to continue.' : '');
     const [errors, setErrors] = useState<Record<string, string[]>>({});
 
     async function submit(event: FormEvent<HTMLFormElement>) {
@@ -185,7 +186,9 @@ function AuthScreen({ onAuthenticated }: { onAuthenticated: (user: User) => void
         }
     }
 
-    const title = mode === 'register' ? 'Create your workspace' : mode === 'forgot' ? 'Reset your password' : mode === 'reset' ? 'Choose a new password' : 'Welcome back';
+    // Invited people join the inviting workspace, unless the server says this email has no invitation.
+    const joiningByInvite = mode === 'register' && inviteEmail !== '' && !errors.workspace_name;
+    const title = joiningByInvite ? 'Join your team' : mode === 'register' ? 'Create your workspace' : mode === 'forgot' ? 'Reset your password' : mode === 'reset' ? 'Choose a new password' : 'Welcome back';
 
     return (
         <main className="grid min-h-screen bg-[#f5f6f1] dark:bg-[#111512] lg:grid-cols-[1.05fr_.95fr]">
@@ -202,18 +205,18 @@ function AuthScreen({ onAuthenticated }: { onAuthenticated: (user: User) => void
             <section className="flex min-h-screen items-center justify-center p-5 sm:p-10">
                 <div className="w-full max-w-md animate-rise-in">
                     <div className="mb-10 lg:hidden"><Brand /></div>
-                    <p className="mb-2 text-sm font-bold text-brand-600 dark:text-brand-300">{mode === 'register' ? 'Start your team' : 'WeberFlow account'}</p>
+                    <p className="mb-2 text-sm font-bold text-brand-600 dark:text-brand-300">{joiningByInvite ? 'You have been invited' : mode === 'register' ? 'Start your team' : 'WeberFlow account'}</p>
                     <h2 className="text-3xl font-semibold tracking-[-.045em]">{title}</h2>
-                    <p className="mt-2 text-sm text-[#68736c] dark:text-[#a8b1ab]">{mode === 'forgot' ? 'We will email a secure reset link if the account exists.' : 'Use your company account to continue.'}</p>
+                    <p className="mt-2 text-sm text-[#68736c] dark:text-[#a8b1ab]">{mode === 'forgot' ? 'We will email a secure reset link if the account exists.' : joiningByInvite ? 'Create your account to join the workspace that invited you.' : 'Use your company account to continue.'}</p>
 
                     <form className="mt-8 grid gap-5" onSubmit={submit}>
-                        {mode === 'register' && <><Field label="Full name" name="name" placeholder="Karim Rahat" errors={errors} /><Field label="Workspace name" name="workspace_name" placeholder="Acme Company" errors={errors} /><input type="hidden" name="timezone" value={Intl.DateTimeFormat().resolvedOptions().timeZone} /></>}
-                        {mode !== 'reset' && <Field label="Work email" name="email" type="email" placeholder="you@company.com" errors={errors} />}
+                        {mode === 'register' && <><Field label="Full name" name="name" placeholder="Karim Rahat" errors={errors} />{!joiningByInvite && <Field label="Workspace name" name="workspace_name" placeholder="Acme Company" errors={errors} />}<input type="hidden" name="timezone" value={Intl.DateTimeFormat().resolvedOptions().timeZone} /></>}
+                        {mode !== 'reset' && <Field label="Work email" name="email" type="email" placeholder="you@company.com" defaultValue={inviteEmail} errors={errors} />}
                         {(mode === 'login' || mode === 'register' || mode === 'reset') && <Field label="Password" name="password" type="password" placeholder="At least 8 characters" errors={errors} />}
                         {(mode === 'register' || mode === 'reset') && <Field label="Confirm password" name="password_confirmation" type="password" placeholder="Repeat password" errors={errors} />}
                         {errors.form && <p className="text-sm text-[#b64545]">{errors.form[0]}</p>}
                         {message && <p className="rounded-xl bg-brand-50 p-3 text-sm text-brand-700 dark:bg-brand-900 dark:text-brand-300">{message}</p>}
-                        <Button type="submit" className="mt-1" disabled={busy}>{busy && <LoaderCircle className="animate-spin" size={16} />}{mode === 'register' ? 'Create workspace' : mode === 'forgot' ? 'Send reset link' : mode === 'reset' ? 'Save new password' : 'Sign in'}</Button>
+                        <Button type="submit" className="mt-1" disabled={busy}>{busy && <LoaderCircle className="animate-spin" size={16} />}{joiningByInvite ? 'Create account' : mode === 'register' ? 'Create workspace' : mode === 'forgot' ? 'Send reset link' : mode === 'reset' ? 'Save new password' : 'Sign in'}</Button>
                     </form>
 
                     <div className="mt-6 flex flex-wrap gap-x-4 gap-y-2 text-sm">

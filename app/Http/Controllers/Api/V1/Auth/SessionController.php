@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1\Auth;
 
+use App\Actions\AcceptWorkspaceInvitations;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Resources\UserResource;
@@ -12,7 +13,7 @@ use Illuminate\Validation\ValidationException;
 
 class SessionController extends Controller
 {
-    public function store(LoginRequest $request): UserResource
+    public function store(LoginRequest $request, AcceptWorkspaceInvitations $acceptInvitations): UserResource
     {
         if (! Auth::attempt([...$request->safe()->only(['email', 'password']), 'status' => 'active'], $request->boolean('remember'))) {
             throw ValidationException::withMessages([
@@ -21,6 +22,7 @@ class SessionController extends Controller
         }
 
         $request->session()->regenerate();
+        $acceptInvitations->handle($request->user());
 
         return new UserResource($request->user()->load(['currentWorkspace', 'workspaces', 'notificationPreference']));
     }

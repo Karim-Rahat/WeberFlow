@@ -71,6 +71,8 @@ Route::prefix('v1')->group(function (): void {
         Route::get('/workspaces/{workspace}', [WorkspaceController::class, 'show'])->name('api.workspaces.show');
         Route::get('/workspaces/{workspace}/members', [WorkspaceController::class, 'members'])->name('api.workspaces.members');
         Route::post('/workspaces/{workspace}/members', [WorkspaceMemberController::class, 'store'])->name('api.workspace-members.store');
+        Route::get('/workspaces/{workspace}/invitations', [WorkspaceMemberController::class, 'invitations'])->name('api.workspace-invitations.index');
+        Route::delete('/workspaces/{workspace}/invitations/{invitation}', [WorkspaceMemberController::class, 'cancelInvitation'])->name('api.workspace-invitations.destroy');
         Route::patch('/workspaces/{workspace}/members/{member}', [WorkspaceMemberController::class, 'update'])->name('api.workspace-members.update');
         Route::delete('/workspaces/{workspace}/members/{member}', [WorkspaceMemberController::class, 'destroy'])->name('api.workspace-members.destroy');
         Route::put('/current-workspace', CurrentWorkspaceController::class)->name('api.current-workspace.update');

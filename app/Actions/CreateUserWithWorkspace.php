@@ -11,7 +11,9 @@ use Illuminate\Support\Str;
 class CreateUserWithWorkspace
 {
     /**
-     * @param  array{name: string, email: string, password: string, workspace_name: string, timezone: string}  $attributes
+     * Invited people may sign up without naming a workspace; they join the inviting one instead.
+     *
+     * @param  array{name: string, email: string, password: string, workspace_name?: string|null, timezone: string}  $attributes
      */
     public function handle(array $attributes): User
     {
@@ -23,21 +25,24 @@ class CreateUserWithWorkspace
                 'timezone' => $attributes['timezone'],
             ]);
 
-            $workspace = Workspace::create([
-                'owner_id' => $user->id,
-                'name' => $attributes['workspace_name'],
-                'slug' => $this->uniqueSlug($attributes['workspace_name']),
-                'timezone' => $attributes['timezone'],
-            ]);
-
-            $workspace->members()->attach($user->id, [
-                'role' => WorkspaceRole::Owner->value,
-                'status' => 'active',
-                'joined_at' => now(),
-            ]);
-
             $user->notificationPreference()->create();
-            $user->update(['current_workspace_id' => $workspace->id]);
+
+            if (filled($attributes['workspace_name'] ?? null)) {
+                $workspace = Workspace::create([
+                    'owner_id' => $user->id,
+                    'name' => $attributes['workspace_name'],
+                    'slug' => $this->uniqueSlug($attributes['workspace_name']),
+                    'timezone' => $attributes['timezone'],
+                ]);
+
+                $workspace->members()->attach($user->id, [
+                    'role' => WorkspaceRole::Owner->value,
+                    'status' => 'active',
+                    'joined_at' => now(),
+                ]);
+
+                $user->update(['current_workspace_id' => $workspace->id]);
+            }
 
             return $user->load(['currentWorkspace', 'workspaces', 'notificationPreference']);
         });
