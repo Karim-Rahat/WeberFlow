@@ -5,7 +5,7 @@ import { Card } from '../components/ui/card';
 import { disablePush, enablePush, isNativeApp, pushConfig, pushState, type PushDevice, type PushState } from '../lib/push';
 import { request } from './planning-view';
 
-const muted = 'text-[#68736c] dark:text-[#a8b1ab]';
+const muted = 'text-[#68736c] dark:text-[#9aa8b2]';
 
 const stateText: Record<PushState, string> = {
     on: 'Notifications pop up on this device, even when WeberFlow is closed.',
@@ -58,6 +58,6 @@ export function PushSettings({ enabled }: { enabled: boolean }) {
             {state && ['on', 'off'].includes(state) && <Button onClick={toggle} disabled={busy} variant={state === 'on' ? 'outline' : 'default'}>{busy && <LoaderCircle size={15} className="animate-spin" />}{state === 'on' ? 'Turn off on this device' : 'Turn on for this device'}</Button>}
         </div>
         {error && <p className="mt-3 text-sm text-[#b64545]">{error}</p>}
-        {devices.length > 0 && <div className="mt-5"><h3 className="mb-2 text-sm font-semibold">Devices getting your notifications</h3><ul className="grid gap-2">{devices.map((device) => <li key={device.id} className="flex items-center gap-3 rounded-xl bg-[#f7f8f4] px-3 py-2.5 dark:bg-[#222a25]">{device.platform === 'android' ? <Smartphone size={16} className="shrink-0 text-brand-600" /> : <Globe size={16} className="shrink-0 text-brand-600" />}<span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{device.label ?? (device.platform === 'android' ? 'Android app' : 'Browser')}</span><small className={muted}>Added {new Date(device.created_at).toLocaleDateString()}{device.last_used_at ? ` · last notified ${new Date(device.last_used_at).toLocaleString()}` : ''}</small></span><button aria-label={`Stop notifications on ${device.label ?? device.platform}`} onClick={() => void remove(device)} className="text-[#8a958d] hover:text-[#b64545]"><Trash2 size={15} /></button></li>)}</ul></div>}
+        {devices.length > 0 && <div className="mt-5"><h3 className="mb-2 text-sm font-semibold">Devices getting your notifications</h3><ul className="grid gap-2">{devices.map((device) => <li key={device.id} className="flex items-center gap-3 rounded-xl bg-[#f7f8f4] px-3 py-2.5 dark:bg-[#232b34]">{device.platform === 'android' ? <Smartphone size={16} className="shrink-0 text-brand-600" /> : <Globe size={16} className="shrink-0 text-brand-600" />}<span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{device.label ?? (device.platform === 'android' ? 'Android app' : 'Browser')}</span><small className={muted}>Added {new Date(device.created_at).toLocaleDateString()}{device.last_used_at ? ` · last notified ${new Date(device.last_used_at).toLocaleString()}` : ''}</small></span><button aria-label={`Stop notifications on ${device.label ?? device.platform}`} onClick={() => void remove(device)} className="text-[#8a958d] hover:text-[#b64545]"><Trash2 size={15} /></button></li>)}</ul></div>}
     </Card>;
 }

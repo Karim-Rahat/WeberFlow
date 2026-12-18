@@ -206,7 +206,7 @@ export function ProjectRules({ project, members, canManage, projects }: { projec
 
     return <div className="mx-auto grid max-w-4xl gap-6 p-4 sm:p-6">
         <div><h2 className="flex items-center gap-2 text-lg font-semibold"><Zap size={18} className="text-[#f1bd6c]" />Rules</h2><p className="mt-1 text-sm text-[#6d6e6f]">Automate routine steps: when something happens to a task in this project, WeberFlow does the follow-up for you.</p></div>
-        <p className="rounded-xl bg-[#e8f7f2] px-4 py-3 text-sm text-[#147d64] dark:bg-[#163c33] dark:text-[#6ee7c5]">{doneSection ? <>Built in: completing a task moves it to <strong>{doneSection.name}</strong>, moving a task there marks it complete, and reopening it moves it back. No rule needed.</> : <>Tip: open a section's menu in the List view and choose <strong>Mark tasks complete when moved here</strong> to get an automatic Done section.</>}</p>
+        <p className="rounded-xl bg-[#e8f7f2] px-4 py-3 text-sm text-[#147d64] dark:bg-[#123c4b] dark:text-[#74c9e2]">{doneSection ? <>Built in: completing a task moves it to <strong>{doneSection.name}</strong>, moving a task there marks it complete, and reopening it moves it back. No rule needed.</> : <>Tip: open a section's menu in the List view and choose <strong>Mark tasks complete when moved here</strong> to get an automatic Done section.</>}</p>
         <Notice message={error} error />
         {canManage && <form className="grid gap-3 rounded-xl border border-[#edeae9] p-4 dark:border-[#3d3e40]" onSubmit={create}>
             <Input name="name" required placeholder="Rule name, e.g. Route new requests to Sam" className="h-9 rounded-lg" />

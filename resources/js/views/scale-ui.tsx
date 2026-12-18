@@ -12,7 +12,7 @@ export function statusLabel(status: string | null | undefined): string {
 
 export function StatusPill({ status }: { status: string | null | undefined }) {
     const tone = status === 'on_track' || status === 'complete'
-        ? 'bg-[#e3f4ec] text-[#16704b] dark:bg-[#173b2c] dark:text-[#7fdcb0]'
+        ? 'bg-[#e3f4ec] text-[#16704b] dark:bg-[#133a47] dark:text-[#80cfe2]'
         : status === 'at_risk' || status === 'on_hold'
             ? 'bg-[#fbf0d9] text-[#8a5a00] dark:bg-[#3b2f17] dark:text-[#f0c36a]'
             : status === 'off_track'
@@ -25,7 +25,7 @@ export function StatusPill({ status }: { status: string | null | undefined }) {
 export function ProgressBar({ value, tone = 'brand' }: { value: number; tone?: 'brand' | 'blue' }) {
     const clamped = Math.max(0, Math.min(100, value));
 
-    return <div className="flex items-center gap-3"><div className="h-2 flex-1 overflow-hidden rounded-full bg-[#e8ebe5] dark:bg-[#2b322d]"><div className={`h-full rounded-full transition-[width] ${tone === 'blue' ? 'bg-[#4573d2]' : 'bg-brand-600 dark:bg-brand-300'}`} style={{ width: `${clamped}%` }} /></div><span className="w-10 text-right text-xs font-semibold tabular-nums">{clamped}%</span></div>;
+    return <div className="flex items-center gap-3"><div className="h-2 flex-1 overflow-hidden rounded-full bg-[#e8ebe5] dark:bg-[#2b343d]"><div className={`h-full rounded-full transition-[width] ${tone === 'blue' ? 'bg-[#4573d2]' : 'bg-brand-600 dark:bg-brand-300'}`} style={{ width: `${clamped}%` }} /></div><span className="w-10 text-right text-xs font-semibold tabular-nums">{clamped}%</span></div>;
 }
 
 export function formatMinutes(minutes: number): string {
@@ -48,7 +48,7 @@ export function Avatar({ name, size = 'md', src }: { name: string; size?: 'xs' |
 }
 
 export function PageHeader({ eyebrow, title, description, action }: { eyebrow: string; title: string; description?: string; action?: ReactNode }) {
-    return <div className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm font-bold text-brand-600 dark:text-brand-300">{eyebrow}</p><h1 className="mt-1 text-3xl font-semibold tracking-[-.04em]">{title}</h1>{description && <p className="mt-2 max-w-2xl text-sm text-[#68736c] dark:text-[#a8b1ab]">{description}</p>}</div>{action}</div>;
+    return <div className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm font-bold text-brand-600 dark:text-brand-300">{eyebrow}</p><h1 className="mt-1 text-3xl font-semibold tracking-[-.04em]">{title}</h1>{description && <p className="mt-2 max-w-2xl text-sm text-[#68736c] dark:text-[#9aa8b2]">{description}</p>}</div>{action}</div>;
 }
 
 export function Notice({ message, error = false }: { message: string; error?: boolean }) {
@@ -60,11 +60,11 @@ export function Notice({ message, error = false }: { message: string; error?: bo
 }
 
 export function EmptyState({ icon, title, description }: { icon: ReactNode; title: string; description: string }) {
-    return <div className="grid place-items-center rounded-2xl border border-dashed border-[#cdd5cd] p-10 text-center dark:border-[#3a453d]"><span className="text-[#8a958d]">{icon}</span><h3 className="mt-3 font-semibold">{title}</h3><p className="mt-1 max-w-sm text-sm text-[#68736c] dark:text-[#a8b1ab]">{description}</p></div>;
+    return <div className="grid place-items-center rounded-2xl border border-dashed border-[#cdd5cd] p-10 text-center dark:border-[#3a4652]"><span className="text-[#8a958d]">{icon}</span><h3 className="mt-3 font-semibold">{title}</h3><p className="mt-1 max-w-sm text-sm text-[#68736c] dark:text-[#9aa8b2]">{description}</p></div>;
 }
 
-export const selectClass = 'h-10 w-full rounded-xl border border-[#dce3dc] bg-white px-3 text-sm dark:border-[#303a33] dark:bg-[#181d1a]';
-export const textareaClass = 'w-full rounded-xl border border-[#dce3dc] bg-white p-3 text-sm outline-none focus:border-brand-600 dark:border-[#303a33] dark:bg-[#181d1a]';
+export const selectClass = 'h-10 w-full rounded-xl border border-[#dce3dc] bg-white px-3 text-sm dark:border-[#313d48] dark:bg-[#1a2027]';
+export const textareaClass = 'w-full rounded-xl border border-[#dce3dc] bg-white p-3 text-sm outline-none focus:border-brand-600 dark:border-[#313d48] dark:bg-[#1a2027]';
 
 export function errorMessage(caught: unknown, fallback: string): string {
     const apiError = caught as ApiError;

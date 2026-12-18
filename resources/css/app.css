@@ -125,10 +125,17 @@
 
     :root.dark {
         color-scheme: dark;
+        --color-brand-50: #e3eff4;
+        --color-brand-100: #cde2ea;
+        --color-brand-300: #8cc4d6;
+        --color-brand-500: #2f88a3;
+        --color-brand-600: #1f6d86;
+        --color-brand-700: #19596e;
+        --color-brand-900: #12303c;
     }
 
     body {
-        @apply m-0 bg-[#f6f7f3] text-[#17221b] antialiased dark:bg-[#111512] dark:text-[#eef4ef];
+        @apply m-0 bg-[#f6f7f3] text-[#17221b] antialiased dark:bg-[#13171c] dark:text-[#e6ecf0];
     }
 
     button,

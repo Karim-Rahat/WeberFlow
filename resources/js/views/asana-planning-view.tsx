@@ -401,7 +401,7 @@ export function AsanaPlanningView({ workspace, currentUserId, initialProjectId =
                         <nav className="mt-3 flex gap-1 overflow-x-auto px-3 sm:px-5">{views.map((item) => <button key={item.id} onClick={() => setView(item.id)} className={`shrink-0 border-b-2 px-3 py-3 text-sm font-semibold ${view === item.id ? 'border-[#4573d2] text-[#4573d2]' : 'border-transparent text-[#6d6e6f] hover:text-[#1e1f21] dark:hover:text-white'}`}>{item.label}</button>)}</nav>
                     </header>
 
-                    {notice && <div className="mx-6 mt-4 flex items-center gap-2 rounded-lg bg-[#e8f7f2] px-3 py-2 text-sm text-[#147d64] dark:bg-[#163c33] dark:text-[#6ee7c5]"><Check size={15} />{notice}</div>}
+                    {notice && <div className="mx-6 mt-4 flex items-center gap-2 rounded-lg bg-[#e8f7f2] px-3 py-2 text-sm text-[#147d64] dark:bg-[#123c4b] dark:text-[#74c9e2]"><Check size={15} />{notice}</div>}
                     {view === 'overview' && <ProjectOverview project={selected} members={members} canManage={canManageProject} onChanged={refreshProject} />}
                     {view === 'messages' && <ProjectMessages project={selected} />}
                     {view === 'rules' && <ProjectRules project={selected} members={members} canManage={canManageProject} projects={projects.filter((project) => project.id !== selected.id)} />}
@@ -602,7 +602,7 @@ function SectionHeader({ title, count, collapsed, onToggle, section, onUpdate, o
             ? <form onSubmit={rename}><input autoFocus aria-label="Section name" value={name} onChange={(event) => setName(event.target.value)} onBlur={() => setRenaming(false)} onKeyDown={(event) => { if (event.key === 'Escape') setRenaming(false); }} className="h-8 w-64 max-w-full rounded-md border border-[#4573d2] bg-transparent px-2 font-semibold outline-none" /></form>
             : <h2 className="truncate font-semibold" onDoubleClick={() => { if (section) { setName(section.name); setRenaming(true); } }}>{title}</h2>}
         <span className="text-xs text-[#8b8c8d]">{count}</span>
-        {section?.completes_tasks && <span title="Tasks moved here are marked complete, and completed tasks move here" className="flex shrink-0 items-center gap-1 rounded-full bg-[#e8f7f2] px-2 py-0.5 text-[11px] font-semibold text-[#147d64] dark:bg-[#163c33] dark:text-[#6ee7c5]"><CheckCircle2 size={12} />Marks complete</span>}
+        {section?.completes_tasks && <span title="Tasks moved here are marked complete, and completed tasks move here" className="flex shrink-0 items-center gap-1 rounded-full bg-[#e8f7f2] px-2 py-0.5 text-[11px] font-semibold text-[#147d64] dark:bg-[#123c4b] dark:text-[#74c9e2]"><CheckCircle2 size={12} />Marks complete</span>}
         {section && <button aria-label={`Section options for ${title}`} onClick={() => setMenu(!menu)} className="rounded p-1 text-[#8b8c8d] opacity-0 transition hover:bg-[#eeeceb] focus:opacity-100 group-hover/section:opacity-100 dark:hover:bg-[#363638]"><MoreHorizontal size={15} /></button>}
         {menu && section && <>
             <button aria-hidden tabIndex={-1} className="fixed inset-0 z-20 cursor-default" onClick={() => setMenu(false)} />

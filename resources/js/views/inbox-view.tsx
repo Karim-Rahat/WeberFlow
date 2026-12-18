@@ -304,7 +304,7 @@ export function InboxView({ user, workspace }: { user: User; workspace: Workspac
                     <p className="text-sm font-bold text-brand-600 dark:text-brand-300">Updates and conversations</p>
                     <h1 className="text-3xl font-semibold tracking-[-.045em]">Inbox</h1>
                 </div>
-                <div className="flex rounded-lg bg-[#eef1ea] p-1 dark:bg-[#222a25]">
+                <div className="flex rounded-lg bg-[#eef1ea] p-1 dark:bg-[#232b34]">
                     <TabButton active={tab === 'messages'} onClick={() => setTab('messages')} icon={<MessageSquarePlus size={15} />} label="Messages" />
                     <TabButton active={tab === 'notifications'} onClick={() => setTab('notifications')} icon={<Bell size={15} />} label="Notifications" />
                 </div>
@@ -312,14 +312,14 @@ export function InboxView({ user, workspace }: { user: User; workspace: Workspac
 
             {tab === 'messages' ? (
                 <Card className="grid min-h-[70vh] overflow-hidden md:grid-cols-[320px_minmax(0,1fr)]">
-                    <aside className="flex min-h-0 flex-col border-b border-[#dce3dc] md:border-b-0 md:border-r dark:border-[#303a33]">
-                        <div className="relative border-b border-[#dce3dc] p-3 dark:border-[#303a33]">
+                    <aside className="flex min-h-0 flex-col border-b border-[#dce3dc] md:border-b-0 md:border-r dark:border-[#313d48]">
+                        <div className="relative border-b border-[#dce3dc] p-3 dark:border-[#313d48]">
                             <Search className="absolute left-6 top-1/2 -translate-y-1/2 text-[#7a857e]" size={16} />
                             <Input
                                 value={search}
                                 onChange={(event) => setSearch(event.target.value)}
                                 placeholder="Search member"
-                                className="h-10 bg-[#f7f8f4] pl-9 dark:bg-[#222a25]"
+                                className="h-10 bg-[#f7f8f4] pl-9 dark:bg-[#232b34]"
                             />
                         </div>
                         <div className="min-h-0 flex-1 overflow-y-auto p-2">
@@ -330,17 +330,17 @@ export function InboxView({ user, workspace }: { user: User; workspace: Workspac
                                         <button
                                             key={member.id}
                                             onClick={() => void openConversation(member)}
-                                            className="flex items-center gap-3 rounded-xl px-2.5 py-2 text-left text-sm hover:bg-[#eef1ea] dark:hover:bg-[#222a25]"
+                                            className="flex items-center gap-3 rounded-xl px-2.5 py-2 text-left text-sm hover:bg-[#eef1ea] dark:hover:bg-[#232b34]"
                                         >
                                             <Avatar name={member.name} />
                                             <span className="min-w-0 flex-1">
                                                 <strong className="block truncate">{member.name}</strong>
-                                                <small className="block truncate text-xs text-[#68736c] dark:text-[#a8b1ab]">{member.email}</small>
+                                                <small className="block truncate text-xs text-[#68736c] dark:text-[#9aa8b2]">{member.email}</small>
                                             </span>
                                         </button>
                                     ))}
                                     {members.length === 0 && (
-                                        <p className="px-3 py-6 text-center text-sm text-[#68736c] dark:text-[#a8b1ab]">
+                                        <p className="px-3 py-6 text-center text-sm text-[#68736c] dark:text-[#9aa8b2]">
                                             No other members match "{search.trim()}". Add teammates from the People page to message them.
                                         </p>
                                     )}
@@ -349,18 +349,18 @@ export function InboxView({ user, workspace }: { user: User; workspace: Workspac
                                 <div className="grid gap-1 stagger-children">
                                     <button
                                         onClick={() => void openConversation({ id: user.id, name: `${user.name} (You)`, email: 'Personal notes', role: '' })}
-                                        className={`flex items-center gap-3 rounded-xl px-2.5 py-2 text-left text-sm ${isSelfThread ? 'bg-brand-50 dark:bg-brand-900' : 'hover:bg-[#eef1ea] dark:hover:bg-[#222a25]'}`}
+                                        className={`flex items-center gap-3 rounded-xl px-2.5 py-2 text-left text-sm ${isSelfThread ? 'bg-brand-50 dark:bg-brand-900' : 'hover:bg-[#eef1ea] dark:hover:bg-[#232b34]'}`}
                                     >
                                         <span className="grid size-9 shrink-0 place-items-center rounded-full border border-dashed border-brand-400 text-brand-600 dark:text-brand-300">
                                             <UserRound size={16} />
                                         </span>
                                         <span className="min-w-0 flex-1">
                                             <strong className="block truncate">You</strong>
-                                            <small className="block truncate text-xs text-[#68736c] dark:text-[#a8b1ab]">
+                                            <small className="block truncate text-xs text-[#68736c] dark:text-[#9aa8b2]">
                                                 {selfConversation ? selfConversation.last_message.body : 'Notes to self'}
                                             </small>
                                         </span>
-                                        <span className="rounded-full bg-[#eef1ea] px-2 py-0.5 text-[10px] font-bold text-[#68736c] dark:bg-[#222a25] dark:text-[#a8b1ab]">Note</span>
+                                        <span className="rounded-full bg-[#eef1ea] px-2 py-0.5 text-[10px] font-bold text-[#68736c] dark:bg-[#232b34] dark:text-[#9aa8b2]">Note</span>
                                     </button>
 
                                     <p className="mt-2 px-2 py-1 text-[11px] font-bold uppercase tracking-[.12em] text-[#78827b]">Conversations</p>
@@ -368,12 +368,12 @@ export function InboxView({ user, workspace }: { user: User; workspace: Workspac
                                         <button
                                             key={conversation.user.id}
                                             onClick={() => void openConversation({ id: conversation.user.id, name: conversation.user.name, email: '', role: '' })}
-                                            className={`flex items-center gap-3 rounded-xl px-2.5 py-2 text-left text-sm ${active?.id === conversation.user.id ? 'bg-brand-50 dark:bg-brand-900' : 'hover:bg-[#eef1ea] dark:hover:bg-[#222a25]'}`}
+                                            className={`flex items-center gap-3 rounded-xl px-2.5 py-2 text-left text-sm ${active?.id === conversation.user.id ? 'bg-brand-50 dark:bg-brand-900' : 'hover:bg-[#eef1ea] dark:hover:bg-[#232b34]'}`}
                                         >
                                             <Avatar name={conversation.user.name} />
                                             <span className="min-w-0 flex-1">
                                                 <strong className="block truncate">{conversation.user.name}</strong>
-                                                <small className="block truncate text-xs text-[#68736c] dark:text-[#a8b1ab]">
+                                                <small className="block truncate text-xs text-[#68736c] dark:text-[#9aa8b2]">
                                                     {conversation.last_message.from_me ? 'You: ' : ''}{conversation.last_message.body}
                                                 </small>
                                             </span>
@@ -383,7 +383,7 @@ export function InboxView({ user, workspace }: { user: User; workspace: Workspac
                                         </button>
                                     ))}
                                     {otherConversations.length === 0 && (
-                                        <p className="px-3 py-6 text-center text-sm text-[#68736c] dark:text-[#a8b1ab]">
+                                        <p className="px-3 py-6 text-center text-sm text-[#68736c] dark:text-[#9aa8b2]">
                                             Search for a member above to start a conversation.
                                         </p>
                                     )}
@@ -395,21 +395,21 @@ export function InboxView({ user, workspace }: { user: User; workspace: Workspac
                     <section className="flex min-h-[60vh] flex-col md:min-h-0">
                         {active ? (
                             <>
-                                <header className="flex items-center gap-3 border-b border-[#dce3dc] px-5 py-3 dark:border-[#303a33]">
+                                <header className="flex items-center gap-3 border-b border-[#dce3dc] px-5 py-3 dark:border-[#313d48]">
                                     <Avatar name={active.name} />
                                     <div>
                                         <strong className="block text-sm">{active.name}</strong>
-                                        <small className="text-xs text-[#68736c] dark:text-[#a8b1ab]">{active.email || 'Workspace member'}</small>
+                                        <small className="text-xs text-[#68736c] dark:text-[#9aa8b2]">{active.email || 'Workspace member'}</small>
                                     </div>
                                 </header>
-                                <div ref={scrollRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-[#f7f8f4] p-5 dark:bg-[#111512]">
+                                <div ref={scrollRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-[#f7f8f4] p-5 dark:bg-[#13171c]">
                                     {loadingThread && <div className="grid place-items-center py-6"><LoaderCircle className="animate-spin text-brand-600" size={20} /></div>}
                                     {!loadingThread && thread.length === 0 && (
-                                        <p className="py-10 text-center text-sm text-[#68736c] dark:text-[#a8b1ab]">No messages yet. Say hello to {active.name.split(' ')[0]}.</p>
+                                        <p className="py-10 text-center text-sm text-[#68736c] dark:text-[#9aa8b2]">No messages yet. Say hello to {active.name.split(' ')[0]}.</p>
                                     )}
                                     {thread.map((message, index) => (
                                         <div key={message.id} className={`flex ${message.from_me ? 'justify-end' : 'justify-start'}${index === thread.length - 1 ? ' animate-rise-in' : ''}`}>
-                                            <div className={`max-w-[75%] rounded-2xl px-4 py-2.5 text-sm ${message.from_me ? 'bg-brand-600 text-white' : 'border border-[#dce3dc] bg-white dark:border-[#303a33] dark:bg-[#181d1a]'}`}>
+                                            <div className={`max-w-[75%] rounded-2xl px-4 py-2.5 text-sm ${message.from_me ? 'bg-brand-600 text-white' : 'border border-[#dce3dc] bg-white dark:border-[#313d48] dark:bg-[#1a2027]'}`}>
                                                 {message.image_url && (
                                                     <a href={message.image_url} target="_blank" rel="noreferrer" className="mb-2 block">
                                                         <img src={message.image_url} alt={message.image_name ?? 'Shared image'} className="max-h-64 w-full rounded-lg object-cover" />
@@ -423,11 +423,11 @@ export function InboxView({ user, workspace }: { user: User; workspace: Workspac
                                         </div>
                                     ))}
                                 </div>
-                                <form onSubmit={send} className="border-t border-[#dce3dc] p-3 dark:border-[#303a33]">
+                                <form onSubmit={send} className="border-t border-[#dce3dc] p-3 dark:border-[#313d48]">
                                     {error && <p className="mb-2 text-xs font-semibold text-[#b64545]">{error}</p>}
                                     {preview && (
                                         <div className="relative mb-2 w-fit">
-                                            <img src={preview} alt="Selected image preview" className="max-h-32 rounded-lg border border-[#dce3dc] dark:border-[#303a33]" />
+                                            <img src={preview} alt="Selected image preview" className="max-h-32 rounded-lg border border-[#dce3dc] dark:border-[#313d48]" />
                                             <button type="button" onClick={clearImage} aria-label="Remove image" className="absolute -right-2 -top-2 grid size-6 place-items-center rounded-full bg-[#b64545] text-white">
                                                 <X size={13} />
                                             </button>
@@ -439,7 +439,7 @@ export function InboxView({ user, workspace }: { user: User; workspace: Workspac
                                             type="button"
                                             onClick={() => fileRef.current?.click()}
                                             aria-label="Attach image"
-                                            className="grid size-11 shrink-0 place-items-center rounded-xl border border-[#dce3dc] text-[#68736c] hover:bg-[#eef1ea] dark:border-[#303a33] dark:hover:bg-[#222a25]"
+                                            className="grid size-11 shrink-0 place-items-center rounded-xl border border-[#dce3dc] text-[#68736c] hover:bg-[#eef1ea] dark:border-[#313d48] dark:hover:bg-[#232b34]"
                                         >
                                             <ImagePlus size={18} />
                                         </button>
@@ -454,7 +454,7 @@ export function InboxView({ user, workspace }: { user: User; workspace: Workspac
                                             }}
                                             rows={2}
                                             placeholder={isSelfThread ? 'Write a note to yourself' : `Message ${active.name}`}
-                                            className="min-h-[44px] w-full resize-none rounded-xl border border-[#dce3dc] bg-white px-3 py-2.5 text-sm outline-none focus:border-brand-500 dark:border-[#303a33] dark:bg-[#181d1a]"
+                                            className="min-h-[44px] w-full resize-none rounded-xl border border-[#dce3dc] bg-white px-3 py-2.5 text-sm outline-none focus:border-brand-500 dark:border-[#313d48] dark:bg-[#1a2027]"
                                         />
                                         <Button type="submit" size="icon" aria-label={isSelfThread ? 'Save note' : 'Send message'} disabled={sending || (body.trim() === '' && !image)}>
                                             {sending ? <LoaderCircle className="animate-spin" size={16} /> : <Send size={16} />}
@@ -467,7 +467,7 @@ export function InboxView({ user, workspace }: { user: User; workspace: Workspac
                                 <div>
                                     <UserRound className="mx-auto text-[#a2a0a2]" size={40} />
                                     <h2 className="mt-4 text-lg font-semibold">Select a conversation</h2>
-                                    <p className="mt-1 text-sm text-[#68736c] dark:text-[#a8b1ab]">Search for a member to start messaging.</p>
+                                    <p className="mt-1 text-sm text-[#68736c] dark:text-[#9aa8b2]">Search for a member to start messaging.</p>
                                 </div>
                             </div>
                         )}
@@ -475,18 +475,18 @@ export function InboxView({ user, workspace }: { user: User; workspace: Workspac
                 </Card>
             ) : (
                 <Card className="overflow-hidden">
-                    {items !== null && items.some((item) => !item.read_at) && <div className="flex justify-end border-b border-[#dce3dc] px-4 py-2 dark:border-[#303a33]"><Button variant="ghost" size="sm" onClick={() => void markAllRead()}><CheckCheck size={14} />Mark all as read</Button></div>}
+                    {items !== null && items.some((item) => !item.read_at) && <div className="flex justify-end border-b border-[#dce3dc] px-4 py-2 dark:border-[#313d48]"><Button variant="ghost" size="sm" onClick={() => void markAllRead()}><CheckCheck size={14} />Mark all as read</Button></div>}
                     {items === null ? (
                         <LoaderCircle className="m-8 animate-spin text-brand-600" />
                     ) : (
-                        <div className="divide-y divide-[#dce3dc] stagger-children dark:divide-[#303a33]">
+                        <div className="divide-y divide-[#dce3dc] stagger-children dark:divide-[#313d48]">
                             {items.map((item) => (
                                 <article key={item.id} className={`group flex items-start gap-3 ${item.read_at ? 'opacity-60' : 'bg-brand-50/40 dark:bg-brand-900/10'}`}>
-                                    <button type="button" disabled={!item.task} onClick={() => void openNotification(item)} className="flex min-w-0 flex-1 items-start gap-3 p-5 text-left enabled:cursor-pointer enabled:hover:bg-[#f4f6f1] disabled:cursor-default dark:enabled:hover:bg-[#222a25]">
+                                    <button type="button" disabled={!item.task} onClick={() => void openNotification(item)} className="flex min-w-0 flex-1 items-start gap-3 p-5 text-left enabled:cursor-pointer enabled:hover:bg-[#f4f6f1] disabled:cursor-default dark:enabled:hover:bg-[#232b34]">
                                         <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-brand-50 text-brand-700 dark:bg-brand-900 dark:text-brand-300">{kindIcon[item.kind] ?? <Bell size={16} />}</span>
                                         <span className="min-w-0 flex-1">
                                             <strong className="block truncate text-sm">{item.task?.title ?? item.data.title ?? 'WeberFlow update'}</strong>
-                                            <span className="block text-sm text-[#3f4a43] dark:text-[#c9d1cb]">{item.data.message}{!item.task && <em className="block text-xs not-italic text-[#8a958d]">You can no longer open this task.</em>}</span>
+                                            <span className="block text-sm text-[#3f4a43] dark:text-[#c4ced5]">{item.data.message}{!item.task && <em className="block text-xs not-italic text-[#8a958d]">You can no longer open this task.</em>}</span>
                                             <span className="mt-1 block text-xs text-[#68736c]">{item.task ? `${item.task.project} · ` : ''}{new Date(item.created_at).toLocaleString()}</span>
                                         </span>
                                         {!item.read_at && <span aria-label="Unread" className="mt-2 size-2 shrink-0 rounded-full bg-brand-600" />}
@@ -511,7 +511,7 @@ function TabButton({ active, onClick, icon, label }: { active: boolean; onClick:
     return (
         <button
             onClick={onClick}
-            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-semibold ${active ? 'bg-white text-brand-700 shadow-sm dark:bg-[#303a33] dark:text-brand-300' : 'text-[#68736c] dark:text-[#a8b1ab]'}`}
+            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-semibold ${active ? 'bg-white text-brand-700 shadow-sm dark:bg-[#313d48] dark:text-brand-300' : 'text-[#68736c] dark:text-[#9aa8b2]'}`}
         >
             {icon}{label}
         </button>

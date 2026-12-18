@@ -83,13 +83,13 @@ export function GlobalSearch({ workspace, onOpenProject, onOpenTask, onOpenPerso
                 value={query}
                 onChange={(event) => { setQuery(event.target.value); setOpen(true); }}
                 onFocus={() => { if (trimmed.length >= 2) { setOpen(true); } }}
-                className="h-10 bg-[#f7f8f4] pl-10 dark:bg-[#222a25]"
+                className="h-10 bg-[#f7f8f4] pl-10 dark:bg-[#232b34]"
                 placeholder="Search tasks, projects, people"
             />
             {open && trimmed.length >= 2 && (
-                <div className="animate-pop-in absolute left-0 right-0 top-12 z-40 max-h-[70vh] overflow-y-auto rounded-xl border border-[#dce3dc] bg-white p-2 shadow-xl dark:border-[#303a33] dark:bg-[#181d1a]">
-                    {loading && results === null && <p className="px-3 py-2 text-sm text-[#68736c] dark:text-[#a8b1ab]">Searching…</p>}
-                    {!loading && !hasResults && <p className="px-3 py-4 text-center text-sm text-[#68736c] dark:text-[#a8b1ab]">No matches for “{trimmed}”.</p>}
+                <div className="animate-pop-in absolute left-0 right-0 top-12 z-40 max-h-[70vh] overflow-y-auto rounded-xl border border-[#dce3dc] bg-white p-2 shadow-xl dark:border-[#313d48] dark:bg-[#1a2027]">
+                    {loading && results === null && <p className="px-3 py-2 text-sm text-[#68736c] dark:text-[#9aa8b2]">Searching…</p>}
+                    {!loading && !hasResults && <p className="px-3 py-4 text-center text-sm text-[#68736c] dark:text-[#9aa8b2]">No matches for “{trimmed}”.</p>}
 
                     {results?.projects.length ? <ResultSection title="Projects">{results.projects.map((project) => (
                         <ResultButton key={project.id} icon={<FolderKanban size={15} />} onClick={() => go(() => onOpenProject(project.id))}>
@@ -102,7 +102,7 @@ export function GlobalSearch({ workspace, onOpenProject, onOpenTask, onOpenPerso
                         return (
                             <ResultButton key={task.id} icon={<ListTodo size={15} />} disabled={project === null} onClick={() => { if (project) { const projectId = project.id; go(() => onOpenTask(projectId, task.id)); } }}>
                                 <strong className="truncate">{task.title}</strong>
-                                <small className="truncate text-[#68736c] dark:text-[#a8b1ab]">{project?.name ?? 'No project'}</small>
+                                <small className="truncate text-[#68736c] dark:text-[#9aa8b2]">{project?.name ?? 'No project'}</small>
                             </ResultButton>
                         );
                     })}</ResultSection> : null}
@@ -112,7 +112,7 @@ export function GlobalSearch({ workspace, onOpenProject, onOpenTask, onOpenPerso
                         return (
                             <ResultButton key={comment.id} icon={<MessageSquare size={15} />} disabled={target === null} onClick={() => { if (target) { const projectId = target.project_id; const taskId = target.id; go(() => onOpenTask(projectId, taskId)); } }}>
                                 <strong className="truncate">{comment.body}</strong>
-                                <small className="truncate text-[#68736c] dark:text-[#a8b1ab]">{comment.author ?? 'Someone'} · {target?.title ?? 'task'}</small>
+                                <small className="truncate text-[#68736c] dark:text-[#9aa8b2]">{comment.author ?? 'Someone'} · {target?.title ?? 'task'}</small>
                             </ResultButton>
                         );
                     })}</ResultSection> : null}
@@ -120,7 +120,7 @@ export function GlobalSearch({ workspace, onOpenProject, onOpenTask, onOpenPerso
                     {results?.people.length ? <ResultSection title="People">{results.people.map((person) => (
                         <ResultButton key={person.id} icon={<UserRound size={15} />} onClick={() => go(onOpenPerson)}>
                             <strong className="truncate">{person.name}</strong>
-                            <small className="truncate text-[#68736c] dark:text-[#a8b1ab]">{person.email}</small>
+                            <small className="truncate text-[#68736c] dark:text-[#9aa8b2]">{person.email}</small>
                         </ResultButton>
                     ))}</ResultSection> : null}
                 </div>
@@ -140,8 +140,8 @@ function ResultSection({ title, children }: { title: string; children: React.Rea
 
 function ResultButton({ icon, disabled = false, onClick, children }: { icon: React.ReactNode; disabled?: boolean; onClick: () => void; children: React.ReactNode }) {
     return (
-        <button type="button" disabled={disabled} onClick={onClick} className="flex items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition hover:bg-[#eef1ea] disabled:opacity-50 dark:hover:bg-[#222a25]">
-            <span className="text-[#68736c] dark:text-[#a8b1ab]">{icon}</span>
+        <button type="button" disabled={disabled} onClick={onClick} className="flex items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition hover:bg-[#eef1ea] disabled:opacity-50 dark:hover:bg-[#232b34]">
+            <span className="text-[#68736c] dark:text-[#9aa8b2]">{icon}</span>
             <span className="flex min-w-0 flex-1 flex-col">{children}</span>
         </button>
     );

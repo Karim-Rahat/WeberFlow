@@ -45,10 +45,10 @@ export function RunningTimer() {
     const seconds = Math.max(0, Math.floor((now - new Date(entry.started_at).getTime()) / 1000));
     const clock = `${Math.floor(seconds / 3600)}:${String(Math.floor((seconds % 3600) / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
 
-    return <div className="hidden items-center gap-2 rounded-full border border-[#dce3dc] bg-[#f7f8f4] py-1 pl-3 pr-1 text-xs dark:border-[#303a33] dark:bg-[#222a25] md:flex">
+    return <div className="hidden items-center gap-2 rounded-full border border-[#dce3dc] bg-[#f7f8f4] py-1 pl-3 pr-1 text-xs dark:border-[#313d48] dark:bg-[#232b34] md:flex">
         <Timer size={14} className="text-brand-600 dark:text-brand-300" />
         <span className="max-w-40 truncate font-semibold">{entry.task.title}</span>
-        <span className="tabular-nums text-[#68736c] dark:text-[#a8b1ab]">{clock}</span>
+        <span className="tabular-nums text-[#68736c] dark:text-[#9aa8b2]">{clock}</span>
         <button aria-label="Stop timer" onClick={stop} className="grid size-6 place-items-center rounded-full bg-[#b64545] text-white"><Square size={10} fill="currentColor" /></button>
     </div>;
 }
