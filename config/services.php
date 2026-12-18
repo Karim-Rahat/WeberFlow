@@ -39,4 +39,14 @@ return [
         ],
     ],
 
+    // Browser push: one P-256 key pair, created with `php artisan push:keys`. The public half is shared with browsers.
+    'webpush' => [
+        'private_key' => env('VAPID_PRIVATE_KEY'),
+        'subject' => env('VAPID_SUBJECT', env('APP_URL')),
+    ],
+
+    // Android app push through Firebase Cloud Messaging: the path to a service account key file from the Firebase console.
+    'fcm' => [
+        'credentials' => env('FIREBASE_CREDENTIALS'),
+    ],
 ];

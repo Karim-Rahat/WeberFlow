@@ -45,7 +45,7 @@ class DashboardController extends Controller
 
         $myProjectIds = Project::query()
             ->whereIn('id', $visibleProjectIds)
-            ->where(fn (Builder $query) => $query->where('owner_id', $user->id)->orWhereHas('members', fn (Builder $members) => $members->whereKey($user->id)))
+            ->where(fn (Builder $query) => $query->where('owner_id', $user->id)->orWhere(fn (Builder $shared) => $shared->sharedWith($user)))
             ->pluck('id');
 
         return response()->json(['data' => [

@@ -4,6 +4,7 @@ import { ChevronRight, LoaderCircle, Plus, Target, Trash2, X } from 'lucide-reac
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
 import { Input } from '../components/ui/input';
+import { useRouteSegment } from '../lib/routes';
 import { request, type Workspace } from './planning-view';
 import { Avatar, EmptyState, Notice, PageHeader, ProgressBar, StatusPill, errorMessage, formValues, selectClass, statusOptions, textareaClass, type PersonRef, type StatusUpdate } from './scale-ui';
 
@@ -36,7 +37,9 @@ export function GoalsView({ workspace }: { workspace: Workspace }) {
     const [teams, setTeams] = useState<Option[]>([]);
     const [members, setMembers] = useState<Option[]>([]);
     const [creating, setCreating] = useState(false);
-    const [selectedId, setSelectedId] = useState<number | null>(null);
+    const [selectedSegment, setSelectedSegment] = useRouteSegment(0);
+    const selectedId = Number(selectedSegment) || null;
+    const setSelectedId = (id: number | null) => setSelectedSegment(id);
     const [message, setMessage] = useState('');
     const [error, setError] = useState('');
     const canCreate = workspace.role !== 'guest';

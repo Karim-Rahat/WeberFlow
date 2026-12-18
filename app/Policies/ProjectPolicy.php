@@ -76,6 +76,6 @@ class ProjectPolicy
 
     private function belongsToProject(User $user, Project $project): bool
     {
-        return $project->owner_id === $user->id || $project->members()->whereKey($user->id)->exists();
+        return $project->owner_id === $user->id || Project::query()->whereKey($project->id)->sharedWith($user)->exists();
     }
 }

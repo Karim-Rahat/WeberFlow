@@ -51,6 +51,14 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasOne(NotificationPreference::class);
     }
 
+    /**
+     * The phones and browsers this person gets push notifications on.
+     */
+    public function deviceTokens(): HasMany
+    {
+        return $this->hasMany(DeviceToken::class);
+    }
+
     public function teams(): BelongsToMany
     {
         return $this->belongsToMany(Team::class, 'team_members')->withPivot('role')->withTimestamps();

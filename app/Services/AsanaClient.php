@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Pool;
 use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 use Throwable;
@@ -60,6 +62,37 @@ class AsanaClient
         } while ($offset);
 
         return $items;
+    }
+
+    /**
+     * Fetch several collections at once. One that fails, or that has more than one page, is fetched again
+     * through {@see all()}, which retries and follows the pages.
+     *
+     * @param  array<string, array{0: string, 1: array<string, scalar>}>  $requests  key => [path, query]
+     * @return array<string, list<array<string, mixed>>>
+     */
+    public function allConcurrently(array $requests): array
+    {
+        $responses = Http::pool(fn (Pool $pool): array => collect($requests)
+            ->map(fn (array $request, string $key) => $pool->as($key)
+                ->baseUrl(self::BASE_URL)
+                ->withToken($this->accessToken)
+                ->acceptJson()
+                ->timeout(60)
+                ->get($request[0], [...$request[1], 'limit' => 100]))
+            ->values()
+            ->all());
+        $results = [];
+
+        foreach ($requests as $key => [$path, $query]) {
+            $response = $responses[$key] ?? null;
+
+            $results[$key] = $response instanceof Response && $response->successful() && ! $response->json('next_page.offset')
+                ? ($response->json('data') ?? [])
+                : $this->all($path, $query);
+        }
+
+        return $results;
     }
 
     /**

@@ -89,6 +89,53 @@ class ReleaseThreeScaleTest extends TestCase
         $this->actingAs($member)->postJson("/api/v1/workspaces/{$owner->current_workspace_id}/teams", ['name' => 'Rogue'])->assertForbidden();
     }
 
+    public function test_team_page_shows_people_and_only_the_projects_each_person_can_open(): void
+    {
+        [$owner, $member] = $this->workspaceWithMember();
+        $teamId = $this->actingAs($owner)->postJson("/api/v1/workspaces/{$owner->current_workspace_id}/teams", ['name' => 'Design', 'description' => 'Brand and product design'])->json('data.id');
+        $open = $this->createProject($owner, ['name' => 'Website', 'team_id' => $teamId]);
+        $this->createProject($owner, ['name' => 'Hiring plan', 'team_id' => $teamId, 'privacy' => 'private']);
+
+        $this->actingAs($owner)->getJson("/api/v1/teams/{$teamId}")
+            ->assertOk()
+            ->assertJsonPath('data.description', 'Brand and product design')
+            ->assertJsonPath('data.members.0.role', 'lead')
+            ->assertJsonCount(2, 'data.projects');
+        $this->actingAs($member)->getJson("/api/v1/teams/{$teamId}")
+            ->assertOk()
+            ->assertJsonPath('data.projects', [['id' => $open->id, 'name' => 'Website', 'status' => $open->status]]);
+        $this->actingAs(User::factory()->create())->getJson("/api/v1/teams/{$teamId}")->assertForbidden();
+    }
+
+    public function test_sharing_a_private_project_with_a_team_gives_everyone_on_it_that_role(): void
+    {
+        [$owner, $member] = $this->workspaceWithMember();
+        $outsider = $this->addMember($owner, 'member');
+        $project = $this->createProject($owner, ['privacy' => 'private']);
+        $teamId = $this->actingAs($owner)->postJson("/api/v1/workspaces/{$owner->current_workspace_id}/teams", ['name' => 'Design'])->json('data.id');
+        $this->actingAs($owner)->postJson("/api/v1/teams/{$teamId}/members", ['user_id' => $member->id])->assertCreated();
+
+        $this->actingAs($member)->getJson("/api/v1/projects/{$project->id}")->assertForbidden();
+        $this->actingAs($owner)->postJson("/api/v1/projects/{$project->id}/teams", ['team_id' => $teamId, 'role' => 'viewer'])
+            ->assertCreated()
+            ->assertJsonPath('data.0.role', 'viewer')
+            ->assertJsonPath('data.0.members_count', 2)
+            ->assertJsonCount(0, 'available');
+
+        $this->actingAs($member)->getJson("/api/v1/projects/{$project->id}")->assertOk();
+        $this->assertSame('viewer', $project->fresh()->projectRoleFor($member));
+        $this->assertFalse($member->can('update', $project->fresh()));
+        $this->assertContains($project->id, Project::query()->visibleTo($member, $owner->currentWorkspace)->pluck('id')->all());
+        $this->actingAs($outsider)->getJson("/api/v1/projects/{$project->id}")->assertForbidden();
+
+        $project->members()->attach($member->id, ['role' => 'editor']);
+        $this->assertSame('editor', $project->fresh()->projectRoleFor($member), 'A role given to the person directly wins over the team role.');
+
+        $this->actingAs($member)->deleteJson("/api/v1/projects/{$project->id}/teams/{$teamId}")->assertForbidden();
+        $this->actingAs($owner)->deleteJson("/api/v1/projects/{$project->id}/teams/{$teamId}")->assertNoContent();
+        $this->assertSame(0, $project->teams()->count());
+    }
+
     public function test_project_status_update_changes_project_status(): void
     {
         $owner = $this->createUserWithWorkspace();

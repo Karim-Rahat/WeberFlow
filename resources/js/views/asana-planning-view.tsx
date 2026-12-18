@@ -5,6 +5,7 @@ import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { useEcho } from '@laravel/echo-react';
 import { AsanaTaskDetail } from './asana-task-detail';
+import { appPath, goTo, useRouteSegment } from '../lib/routes';
 import { request, type Task, type Workspace } from './planning-view';
 import { ProjectOverview, ProjectRules, type ProjectDetails } from './project-extras';
 import { Avatar, StatusPill, initials } from './scale-ui';
@@ -51,7 +52,9 @@ export function AsanaPlanningView({ workspace, currentUserId, initialProjectId =
     const [projects, setProjects] = useState<Project[]>([]);
     const [members, setMembers] = useState<Member[]>([]);
     const [selected, setSelected] = useState<Project | null>(null);
-    const [view, setView] = useState<View>('list');
+    const [viewSegment, setViewSegment] = useRouteSegment(0);
+    const view: View = views.find((candidate) => candidate.id === viewSegment)?.id ?? 'list';
+    const setView = (next: View) => setViewSegment(next === 'list' ? null : next);
     const [query, setQuery] = useState('');
     const [notice, setNotice] = useState('');
     const [showNewProject, setShowNewProject] = useState(false);
@@ -100,7 +103,7 @@ export function AsanaPlanningView({ workspace, currentUserId, initialProjectId =
 
     useEffect(() => {
         function restoreProjectFromHistory() {
-            const match = window.location.pathname.match(/^\/app\/([^/]+)\/(\d+)\/?$/);
+            const match = window.location.pathname.match(/^\/app\/([^/]+)\/(\d+)(?:\/[a-z]+)?\/?$/);
             const projectId = Number(match?.[2]);
             const project = projects.find((candidate) => candidate.id === projectId);
             const taskId = Number(new URLSearchParams(window.location.search).get('task'));
@@ -115,8 +118,8 @@ export function AsanaPlanningView({ workspace, currentUserId, initialProjectId =
         return () => window.removeEventListener('popstate', restoreProjectFromHistory);
     }, [projects, workspace.slug]);
 
-    function projectUrl(project: Project, taskId: number | null = null) {
-        const url = `/app/${encodeURIComponent(workspace.slug)}/${project.id}`;
+    function projectUrl(project: Project, taskId: number | null = null, tab: View = 'list') {
+        const url = appPath(workspace.slug, project.id, tab === 'list' ? null : tab);
 
         return taskId ? `${url}?task=${taskId}` : url;
     }
@@ -127,7 +130,8 @@ export function AsanaPlanningView({ workspace, currentUserId, initialProjectId =
         setSelected(data);
         setSelectedTaskId(taskId);
         if (historyMode !== 'none') {
-            window.history[historyMode === 'push' ? 'pushState' : 'replaceState']({}, '', projectUrl(project, taskId));
+            // The first load keeps the tab in the address it was opened with; switching projects starts on List.
+            goTo(projectUrl(project, taskId, project.id === selected?.id || historyMode === 'replace' ? view : 'list'), historyMode);
         }
     }
 
@@ -152,7 +156,7 @@ export function AsanaPlanningView({ workspace, currentUserId, initialProjectId =
         }
 
         setSelectedTaskId(taskId);
-        window.history.pushState({}, '', projectUrl(selected, taskId));
+        goTo(projectUrl(selected, taskId, view));
     }
 
     function closeTask() {
@@ -161,7 +165,7 @@ export function AsanaPlanningView({ workspace, currentUserId, initialProjectId =
         }
 
         setSelectedTaskId(null);
-        window.history.pushState({}, '', projectUrl(selected));
+        goTo(projectUrl(selected, null, view));
     }
 
     async function shareProject() {

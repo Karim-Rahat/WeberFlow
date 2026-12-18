@@ -3,6 +3,7 @@ import { Globe2, Lock, Plus, Trash2, UserPlus, Zap } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { request } from './planning-view';
+import { TeamLetter } from './team-view';
 import { Avatar, Notice, ProgressBar, StatusPill, errorMessage, formValues, statusOptions, textareaClass, type StatusUpdate } from './scale-ui';
 
 export type ProjectMember = { id: number; name: string; email: string; role: 'editor' | 'commenter' | 'viewer' };
@@ -19,6 +20,8 @@ export type ProjectDetails = {
     tasks?: { status: string }[];
 };
 type WorkspaceMember = { id: number; name: string; email: string };
+type ProjectTeam = { id: number; name: string; members_count: number; role: ProjectMember['role'] };
+type ProjectTeams = { data: ProjectTeam[]; available: Omit<ProjectTeam, 'role'>[] };
 type Rule = { id: number; name: string; trigger: string; trigger_value: string | null; action: string; action_value: string | null; is_active: boolean; run_count: number; last_run_at: string | null };
 
 const fieldClass = 'h-9 rounded-lg border border-[#cfcbca] bg-transparent px-2 text-sm outline-none focus:border-[#4573d2] dark:border-[#565557] dark:bg-[#1e1f21]';
@@ -29,6 +32,11 @@ const fieldClass = 'h-9 rounded-lg border border-[#cfcbca] bg-transparent px-2 t
 export function ProjectOverview({ project, members, canManage, onChanged }: { project: ProjectDetails; members: WorkspaceMember[]; canManage: boolean; onChanged: () => Promise<void> }) {
     const [updates, setUpdates] = useState<StatusUpdate[]>([]);
     const [error, setError] = useState('');
+    const [teams, setTeams] = useState<ProjectTeams>({ data: [], available: [] });
+
+    useEffect(() => {
+        request<ProjectTeams>(`/api/v1/projects/${project.id}/teams`).then(setTeams).catch(() => setTeams({ data: [], available: [] }));
+    }, [project.id]);
 
     async function loadUpdates() {
         const { data } = await request<{ data: StatusUpdate[] }>(`/api/v1/projects/${project.id}/status-updates`);
@@ -60,15 +68,34 @@ export function ProjectOverview({ project, members, canManage, onChanged }: { pr
     async function addMember(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
         const form = event.currentTarget;
-        await run(() => request(`/api/v1/projects/${project.id}/members`, { method: 'POST', body: JSON.stringify(formValues(form)) }), 'Unable to share the project.');
+        const { who, role } = formValues(form) as { who: string; role: string };
+        const [kind, id] = who.split(':');
+        if (kind === 'team') {
+            await changeTeams(() => request<ProjectTeams>(`/api/v1/projects/${project.id}/teams`, { method: 'POST', body: JSON.stringify({ team_id: Number(id), role }) }), 'Unable to share the project with the team.');
+        } else {
+            await run(() => request(`/api/v1/projects/${project.id}/members`, { method: 'POST', body: JSON.stringify({ user_id: Number(id), role }) }), 'Unable to share the project.');
+        }
         form.reset();
+    }
+
+    async function changeTeams(action: () => Promise<unknown>, failure: string) {
+        setError('');
+        try {
+            await action();
+            setTeams(await request<ProjectTeams>(`/api/v1/projects/${project.id}/teams`));
+            await onChanged();
+        } catch (caught) {
+            setError(errorMessage(caught, failure));
+        }
     }
 
     const total = project.tasks?.length ?? 0;
     const done = project.tasks?.filter((task) => task.status === 'complete').length ?? 0;
     const shared = new Set((project.members ?? []).map((member) => member.id));
+    const roleOptions = <><option value="editor">Editor</option><option value="commenter">Commenter</option><option value="viewer">Viewer</option></>;
+    const nobodyAdded = (project.members ?? []).length === 0 && teams.data.length === 0;
 
-    return <div className="mx-auto grid max-w-5xl gap-6 p-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+    return <div className="@container"><div className="mx-auto grid max-w-5xl gap-6 p-6 @3xl:grid-cols-[minmax(0,1fr)_300px]">
         <div className="grid content-start gap-6">
             <Notice message={error} error />
             <section><h2 className="mb-2 text-sm font-semibold">Project description</h2><textarea key={project.description} defaultValue={project.description ?? ''} disabled={!canManage} onBlur={(event) => { if (event.target.value !== (project.description ?? '')) void run(() => request(`/api/v1/projects/${project.id}`, { method: 'PATCH', body: JSON.stringify({ description: event.target.value || null }) }), 'Unable to save the description.'); }} rows={4} placeholder="What is this project about? Add goals, scope and links." className="w-full resize-y rounded-lg border border-transparent bg-transparent p-3 text-sm leading-6 outline-none hover:border-[#cfcbca] focus:border-[#4573d2]" /></section>
@@ -80,11 +107,11 @@ export function ProjectOverview({ project, members, canManage, onChanged }: { pr
         <aside className="grid content-start gap-5">
             <section className="rounded-xl border border-[#edeae9] p-4 dark:border-[#3d3e40]"><h3 className="mb-2 text-sm font-semibold">Progress</h3><ProgressBar value={total ? Math.round((done / total) * 100) : 0} tone="blue" /><p className="mt-2 text-xs text-[#6d6e6f]">{done} of {total} tasks complete</p></section>
             <section className="rounded-xl border border-[#edeae9] p-4 dark:border-[#3d3e40]"><h3 className="mb-3 text-sm font-semibold">Privacy</h3><div className="grid gap-2">{(['workspace', 'private'] as const).map((value) => <label key={value} className={`flex cursor-pointer items-start gap-2 rounded-lg border p-2.5 text-sm ${project.privacy === value ? 'border-[#4573d2] bg-[#eef3fc] dark:bg-[#1f2b42]' : 'border-[#edeae9] dark:border-[#3d3e40]'} ${canManage ? '' : 'cursor-default opacity-70'}`}><input type="radio" name="privacy" className="mt-0.5" checked={project.privacy === value} disabled={!canManage} onChange={() => run(() => request(`/api/v1/projects/${project.id}`, { method: 'PATCH', body: JSON.stringify({ privacy: value }) }), 'Unable to change privacy.')} />{value === 'workspace' ? <span><strong className="flex items-center gap-1"><Globe2 size={13} />Workspace</strong><small className="text-[#6d6e6f]">Every member can find and edit it</small></span> : <span><strong className="flex items-center gap-1"><Lock size={13} />Private</strong><small className="text-[#6d6e6f]">Only people added below</small></span>}</label>)}</div></section>
-            <section className="rounded-xl border border-[#edeae9] p-4 dark:border-[#3d3e40]"><h3 className="mb-3 text-sm font-semibold">Project members</h3><div className="grid gap-2">{(project.members ?? []).map((member) => <div key={member.id} className="flex items-center gap-2"><Avatar name={member.name} size="sm" /><span className="min-w-0 flex-1 truncate text-sm">{member.name}</span>{canManage ? <select value={member.role} onChange={(event) => run(() => request(`/api/v1/projects/${project.id}/members`, { method: 'POST', body: JSON.stringify({ user_id: member.id, role: event.target.value }) }), 'Unable to change access.')} className="rounded bg-transparent text-xs outline-none"><option value="editor">Editor</option><option value="commenter">Commenter</option><option value="viewer">Viewer</option></select> : <span className="text-xs capitalize text-[#6d6e6f]">{member.role}</span>}{canManage && <button aria-label={`Remove ${member.name}`} onClick={() => run(() => request(`/api/v1/projects/${project.id}/members/${member.id}`, { method: 'DELETE' }), 'Unable to remove access.')} className="text-[#8b8c8d] hover:text-[#b43232]"><Trash2 size={13} /></button>}</div>)}{(project.members ?? []).length === 0 && <p className="text-xs text-[#6d6e6f]">{project.privacy === 'private' ? 'Only the owner and admins can see this project.' : 'Everyone in the workspace has access. Add people to give a specific role.'}</p>}</div>
-                {canManage && <form className="mt-3 grid gap-2" onSubmit={addMember}><select name="user_id" required className={fieldClass} defaultValue=""><option value="">Add a person…</option>{members.filter((member) => !shared.has(member.id) && member.id !== project.owner_id).map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}</select><div className="flex gap-2"><select name="role" className={`${fieldClass} flex-1`} defaultValue="editor"><option value="editor">Editor</option><option value="commenter">Commenter</option><option value="viewer">Viewer</option></select><Button type="submit" size="sm"><UserPlus size={14} />Add</Button></div></form>}
+            <section className="rounded-xl border border-[#edeae9] p-4 dark:border-[#3d3e40]"><h3 className="mb-3 text-sm font-semibold">Project members</h3><div className="grid gap-2">{teams.data.map((team) => <div key={`team-${team.id}`} className="flex items-center gap-2"><TeamLetter name={team.name} size="sm" /><span className="min-w-0 flex-1"><span className="block truncate text-sm">{team.name}</span><small className="text-[11px] text-[#6d6e6f]">Team · {team.members_count} {team.members_count === 1 ? 'person' : 'people'}</small></span>{canManage ? <select aria-label={`Access for ${team.name}`} value={team.role} onChange={(event) => changeTeams(() => request(`/api/v1/projects/${project.id}/teams`, { method: 'POST', body: JSON.stringify({ team_id: team.id, role: event.target.value }) }), 'Unable to change access.')} className="rounded bg-transparent text-xs outline-none">{roleOptions}</select> : <span className="text-xs capitalize text-[#6d6e6f]">{team.role}</span>}{canManage && <button aria-label={`Remove ${team.name}`} onClick={() => changeTeams(() => request(`/api/v1/projects/${project.id}/teams/${team.id}`, { method: 'DELETE' }), 'Unable to remove access.')} className="text-[#8b8c8d] hover:text-[#b43232]"><Trash2 size={13} /></button>}</div>)}{(project.members ?? []).map((member) => <div key={member.id} className="flex items-center gap-2"><Avatar name={member.name} size="sm" /><span className="min-w-0 flex-1 truncate text-sm">{member.name}</span>{canManage ? <select value={member.role} onChange={(event) => run(() => request(`/api/v1/projects/${project.id}/members`, { method: 'POST', body: JSON.stringify({ user_id: member.id, role: event.target.value }) }), 'Unable to change access.')} className="rounded bg-transparent text-xs outline-none"><option value="editor">Editor</option><option value="commenter">Commenter</option><option value="viewer">Viewer</option></select> : <span className="text-xs capitalize text-[#6d6e6f]">{member.role}</span>}{canManage && <button aria-label={`Remove ${member.name}`} onClick={() => run(() => request(`/api/v1/projects/${project.id}/members/${member.id}`, { method: 'DELETE' }), 'Unable to remove access.')} className="text-[#8b8c8d] hover:text-[#b43232]"><Trash2 size={13} /></button>}</div>)}{nobodyAdded && <p className="text-xs text-[#6d6e6f]">{project.privacy === 'private' ? 'Only the owner and admins can see this project.' : 'Everyone in the workspace has access. Add people or teams to give a specific role.'}</p>}</div>
+                {canManage && <form className="mt-3 grid gap-2" onSubmit={addMember}><select name="who" aria-label="Add a person or team" required className={fieldClass} defaultValue=""><option value="">Add a person or team…</option>{teams.available.length > 0 && <optgroup label="Teams">{teams.available.map((team) => <option key={team.id} value={`team:${team.id}`}>{team.name} ({team.members_count} {team.members_count === 1 ? 'person' : 'people'})</option>)}</optgroup>}<optgroup label="People">{members.filter((member) => !shared.has(member.id) && member.id !== project.owner_id).map((member) => <option key={member.id} value={`user:${member.id}`}>{member.name}</option>)}</optgroup></select><div className="flex gap-2"><select name="role" aria-label="Access" className={`${fieldClass} flex-1`} defaultValue="editor">{roleOptions}</select><Button type="submit" size="sm"><UserPlus size={14} />Add</Button></div></form>}
             </section>
         </aside>
-    </div>;
+    </div></div>;
 }
 
 const triggers: [string, string][] = [

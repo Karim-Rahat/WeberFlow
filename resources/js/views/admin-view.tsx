@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Building2, LoaderCircle, Mail, ShieldCheck, Users } from 'lucide-react';
+import { useRouteSegment } from '../lib/routes';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
 
@@ -17,7 +18,9 @@ async function api<T>(url: string, options: RequestInit = {}): Promise<T> {
 
 export function AdminView() {
     const [dashboard, setDashboard] = useState<Dashboard | null>(null);
-    const [tab, setTab] = useState<'workspaces' | 'users' | 'email'>('workspaces');
+    const [tabSegment, setTabSegment] = useRouteSegment(0);
+    const tab = (['workspaces', 'users', 'email'] as const).find((candidate) => candidate === tabSegment) ?? 'workspaces';
+    const setTab = (next: typeof tab) => setTabSegment(next);
     const [message, setMessage] = useState('');
     const load = () => api<{ data: Dashboard }>('/api/v1/admin/dashboard').then(({ data }) => setDashboard(data));
     useEffect(() => { load(); }, []);

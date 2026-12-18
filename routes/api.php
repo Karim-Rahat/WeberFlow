@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\Admin\AdminDashboardController;
 use App\Http\Controllers\Api\V1\Admin\AdminUserController;
 use App\Http\Controllers\Api\V1\Admin\AdminWorkspaceController;
+use App\Http\Controllers\Api\V1\AsanaSyncController;
 use App\Http\Controllers\Api\V1\Auth\EmailVerificationNotificationController;
 use App\Http\Controllers\Api\V1\Auth\NewPasswordController;
 use App\Http\Controllers\Api\V1\Auth\PasswordResetLinkController;
@@ -12,6 +13,7 @@ use App\Http\Controllers\Api\V1\Auth\VerifyEmailController;
 use App\Http\Controllers\Api\V1\AutomationRuleController;
 use App\Http\Controllers\Api\V1\CurrentWorkspaceController;
 use App\Http\Controllers\Api\V1\DashboardController;
+use App\Http\Controllers\Api\V1\DeviceTokenController;
 use App\Http\Controllers\Api\V1\GoalController;
 use App\Http\Controllers\Api\V1\MessageController;
 use App\Http\Controllers\Api\V1\NotificationController;
@@ -26,6 +28,7 @@ use App\Http\Controllers\Api\V1\ProjectMessageController;
 use App\Http\Controllers\Api\V1\ProjectSectionController;
 use App\Http\Controllers\Api\V1\ProjectTaskController;
 use App\Http\Controllers\Api\V1\ProjectTaskCsvController;
+use App\Http\Controllers\Api\V1\ProjectTeamController;
 use App\Http\Controllers\Api\V1\ProjectTemplateController;
 use App\Http\Controllers\Api\V1\ReportController;
 use App\Http\Controllers\Api\V1\SavedSearchController;
@@ -77,6 +80,10 @@ Route::prefix('v1')->group(function (): void {
         Route::delete('/workspaces/{workspace}/invitations/{invitation}', [WorkspaceMemberController::class, 'cancelInvitation'])->name('api.workspace-invitations.destroy');
         Route::patch('/workspaces/{workspace}/members/{member}', [WorkspaceMemberController::class, 'update'])->name('api.workspace-members.update');
         Route::delete('/workspaces/{workspace}/members/{member}', [WorkspaceMemberController::class, 'destroy'])->name('api.workspace-members.destroy');
+        Route::get('/workspaces/{workspace}/asana-sync', [AsanaSyncController::class, 'show'])->name('api.asana-sync.show');
+        Route::post('/workspaces/{workspace}/asana-sync', [AsanaSyncController::class, 'store'])->name('api.asana-sync.store');
+        Route::put('/workspaces/{workspace}/asana-sync/skipped-projects', [AsanaSyncController::class, 'skip'])->name('api.asana-sync.skip');
+        Route::post('/workspaces/{workspace}/asana-sync/{asanaSync}/cancel', [AsanaSyncController::class, 'cancel'])->name('api.asana-sync.cancel');
         Route::put('/current-workspace', CurrentWorkspaceController::class)->name('api.current-workspace.update');
 
         Route::get('/workspaces/{workspace}/projects', [ProjectController::class, 'index'])->name('api.projects.index');
@@ -117,6 +124,7 @@ Route::prefix('v1')->group(function (): void {
 
         Route::get('/workspaces/{workspace}/teams', [TeamController::class, 'index'])->name('api.teams.index');
         Route::post('/workspaces/{workspace}/teams', [TeamController::class, 'store'])->name('api.teams.store');
+        Route::get('/teams/{team}', [TeamController::class, 'show'])->name('api.teams.show');
         Route::patch('/teams/{team}', [TeamController::class, 'update'])->name('api.teams.update');
         Route::delete('/teams/{team}', [TeamController::class, 'destroy'])->name('api.teams.destroy');
         Route::post('/teams/{team}/members', [TeamController::class, 'addMember'])->name('api.team-members.store');
@@ -125,6 +133,9 @@ Route::prefix('v1')->group(function (): void {
         Route::get('/projects/{project}/members', [ProjectMemberController::class, 'index'])->name('api.project-members.index');
         Route::post('/projects/{project}/members', [ProjectMemberController::class, 'store'])->name('api.project-members.store');
         Route::delete('/projects/{project}/members/{userId}', [ProjectMemberController::class, 'destroy'])->whereNumber('userId')->name('api.project-members.destroy');
+        Route::get('/projects/{project}/teams', [ProjectTeamController::class, 'index'])->name('api.project-teams.index');
+        Route::post('/projects/{project}/teams', [ProjectTeamController::class, 'store'])->name('api.project-teams.store');
+        Route::delete('/projects/{project}/teams/{teamId}', [ProjectTeamController::class, 'destroy'])->whereNumber('teamId')->name('api.project-teams.destroy');
         Route::get('/projects/{project}/rules', [AutomationRuleController::class, 'index'])->name('api.automation-rules.index');
         Route::post('/projects/{project}/rules', [AutomationRuleController::class, 'store'])->name('api.automation-rules.store');
         Route::patch('/rules/{automationRule}', [AutomationRuleController::class, 'update'])->name('api.automation-rules.update');
@@ -159,6 +170,10 @@ Route::prefix('v1')->group(function (): void {
         Route::delete('/reports/{savedReport}', [ReportController::class, 'destroy'])->name('api.reports.destroy');
 
         Route::get('/notifications', [NotificationController::class, 'index'])->name('api.notifications.index');
+        Route::get('/push', [DeviceTokenController::class, 'config'])->name('api.push.config');
+        Route::post('/push/devices', [DeviceTokenController::class, 'store'])->name('api.push.devices.store');
+        Route::delete('/push/devices', [DeviceTokenController::class, 'destroy'])->name('api.push.devices.destroy');
+        Route::post('/notifications/read-all', [NotificationController::class, 'readAll'])->name('api.notifications.read-all');
         Route::post('/notifications/{notification}/read', [NotificationController::class, 'read'])->name('api.notifications.read');
 
         Route::get('/notification-preferences', [NotificationPreferenceController::class, 'show'])->name('api.notification-preferences.show');

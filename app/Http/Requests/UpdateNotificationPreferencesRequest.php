@@ -29,6 +29,7 @@ class UpdateNotificationPreferencesRequest extends FormRequest
             'deadlines_email' => ['required', 'boolean'],
             'daily_digest_email' => ['required', 'boolean'],
             'in_app_notifications' => ['required', 'boolean'],
+            'push_notifications' => ['sometimes', 'boolean'],
         ];
     }
 }

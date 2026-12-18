@@ -33,6 +33,13 @@ class ProjectEntryTest extends TestCase
             ->assertSee('id="app"', false);
     }
 
+    public function test_every_screen_has_a_shareable_address_that_opens_the_application(): void
+    {
+        foreach (['/app/ezway/home', '/app/ezway/settings/asana', '/app/ezway/inbox/messages/7', '/app/ezway/goals/3', '/app/ezway/32/board'] as $address) {
+            $this->get($address)->assertOk()->assertViewIs('app');
+        }
+    }
+
     public function test_implementation_plan_is_available(): void
     {
         $response = $this->get('/implementation-plan');

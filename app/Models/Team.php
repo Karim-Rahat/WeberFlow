@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['workspace_id', 'name', 'description'])]
+#[Fillable(['workspace_id', 'name', 'description', 'asana_gid'])]
 class Team extends Model
 {
     public function workspace(): BelongsTo

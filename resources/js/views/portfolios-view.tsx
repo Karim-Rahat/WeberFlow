@@ -4,6 +4,7 @@ import { ArrowLeft, Briefcase, LoaderCircle, Plus, Trash2 } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
 import { Input } from '../components/ui/input';
+import { useRouteSegment } from '../lib/routes';
 import { request, type Workspace } from './planning-view';
 import { EmptyState, Notice, PageHeader, ProgressBar, StatusPill, errorMessage, formValues, selectClass, statusOptions, textareaClass, type PersonRef, type StatusUpdate } from './scale-ui';
 
@@ -26,7 +27,9 @@ const colors: Record<string, string> = { green: 'bg-[#2f7a57]', blue: 'bg-[#4573
 export function PortfoliosView({ workspace, onOpenProject }: { workspace: Workspace; onOpenProject: (projectId: number) => void }) {
     const [portfolios, setPortfolios] = useState<Portfolio[] | null>(null);
     const [projects, setProjects] = useState<{ id: number; name: string }[]>([]);
-    const [selectedId, setSelectedId] = useState<number | null>(null);
+    const [selectedSegment, setSelectedSegment] = useRouteSegment(0);
+    const selectedId = Number(selectedSegment) || null;
+    const setSelectedId = (id: number | null) => setSelectedSegment(id);
     const [detail, setDetail] = useState<Portfolio | null>(null);
     const [creating, setCreating] = useState(false);
     const [message, setMessage] = useState('');

@@ -3,13 +3,17 @@
 namespace Tests\Feature;
 
 use App\Actions\CreateUserWithWorkspace;
+use App\Jobs\ContinueAsanaSync;
+use App\Models\AsanaSync;
 use App\Models\Attachment;
 use App\Models\Comment;
 use App\Models\Project;
 use App\Models\Task;
+use App\Models\Team;
 use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -94,6 +98,175 @@ class AsanaImportTest extends TestCase
         Http::assertNotSent(fn ($request): bool => str_contains($request->url(), '/workspaces'));
     }
 
+    public function test_skipped_projects_are_left_out(): void
+    {
+        $owner = $this->createUserWithWorkspace();
+        $this->fakeAsana();
+
+        $this->artisan('asana:import', ['email' => $owner->email, '--skip' => ['P1']])
+            ->expectsOutputToContain('Bug Tracking: skipped')
+            ->assertSuccessful();
+
+        $this->assertFalse(Project::query()->where('asana_gid', 'P1')->exists());
+        Http::assertNotSent(fn ($request): bool => str_contains($request->url(), '/tasks'));
+    }
+
+    public function test_dry_run_reports_what_is_missing_without_writing_anything(): void
+    {
+        $owner = $this->createUserWithWorkspace();
+        $this->fakeAsana();
+
+        $this->artisan('asana:import', ['email' => $owner->email, '--dry-run' => true])
+            ->expectsOutputToContain('Bug Tracking: 3 task(s) to add')
+            ->assertSuccessful();
+
+        $this->assertFalse(Project::query()->where('asana_gid', 'P1')->exists());
+        $this->assertSame(0, Task::query()->count());
+        Storage::disk('local')->assertDirectoryEmpty('/');
+        Http::assertNotSent(fn ($request): bool => str_contains($request->url(), 'files.example.com'));
+
+        $results = AsanaSync::query()->sole()->results['P1'];
+        $this->assertSame(['new', 3, 1, 1], [$results['project'], $results['tasks_new'], $results['comments_new'], $results['attachments_new']]);
+        $this->assertContains('Image upload fails', $results['new_tasks']);
+    }
+
+    public function test_reimport_leaves_matching_records_alone_and_only_adds_what_is_new(): void
+    {
+        $owner = $this->createUserWithWorkspace();
+        $this->fakeAsana();
+        $this->artisan('asana:import', ['email' => $owner->email])->assertSuccessful();
+
+        $comment = Comment::query()->where('asana_gid', 'C1')->sole();
+        $comment->update(['body' => 'Edited in WeberFlow']);
+        $task = Task::query()->where('asana_gid', 'T1')->sole();
+        $this->travel(5)->minutes();
+
+        $this->artisan('asana:import', ['email' => $owner->email, '--dry-run' => true])->assertSuccessful();
+        $check = AsanaSync::query()->where('dry_run', true)->sole()->results['P1'];
+        $this->assertSame([0, 0, 3, 0, 0], [$check['tasks_new'], $check['tasks_changed'], $check['tasks_unchanged'], $check['comments_new'], $check['attachments_new']]);
+
+        $this->artisan('asana:import', ['email' => $owner->email])->assertSuccessful();
+
+        $this->assertSame('Edited in WeberFlow', $comment->fresh()->body);
+        $this->assertTrue($task->updated_at->eq($task->fresh()->updated_at));
+    }
+
+    public function test_a_stopped_import_continues_from_the_task_it_reached(): void
+    {
+        $owner = $this->createUserWithWorkspace();
+        $this->fakeAsana();
+        AsanaSync::factory()->stoppedHalfway()->create(['workspace_id' => $owner->current_workspace_id, 'user_id' => $owner->id]);
+
+        $this->artisan('asana:import', ['email' => $owner->email])
+            ->expectsOutputToContain('continuing from project 2 of 2')
+            ->assertSuccessful();
+
+        $this->assertSame(1, AsanaSync::query()->count());
+        $this->assertSame('completed', AsanaSync::query()->sole()->status);
+        $this->assertFalse(Task::query()->where('asana_gid', 'T1')->exists());
+        $this->assertTrue(Task::query()->where('asana_gid', 'T2')->exists());
+        Http::assertNotSent(fn ($request): bool => str_contains($request->url(), 'P0'));
+    }
+
+    public function test_admins_run_and_stop_imports_from_settings(): void
+    {
+        Queue::fake();
+        $owner = $this->createUserWithWorkspace();
+        $workspaceId = $owner->current_workspace_id;
+
+        $this->actingAs($owner)->postJson("/api/v1/workspaces/{$workspaceId}/asana-sync", ['dry_run' => true])
+            ->assertAccepted()
+            ->assertJsonPath('data.check.status', 'queued')
+            ->assertJsonPath('data.connected', true);
+        Queue::assertPushed(ContinueAsanaSync::class);
+
+        $this->actingAs($owner)->postJson("/api/v1/workspaces/{$workspaceId}/asana-sync", ['dry_run' => false])->assertStatus(409);
+
+        $sync = AsanaSync::query()->sole();
+        $this->actingAs($owner)->postJson("/api/v1/workspaces/{$workspaceId}/asana-sync/{$sync->id}/cancel")
+            ->assertOk()
+            ->assertJsonPath('data.check.status', 'cancelled');
+
+        $this->actingAs($owner)->putJson("/api/v1/workspaces/{$workspaceId}/asana-sync/skipped-projects", ['project_gids' => ['1204319653604722']])
+            ->assertOk()
+            ->assertJsonPath('data.skipped_projects', ['1204319653604722']);
+    }
+
+    public function test_the_queued_job_imports_and_resumes_a_stopped_import(): void
+    {
+        Queue::fake();
+        $owner = $this->createUserWithWorkspace();
+        $this->fakeAsana();
+        $stopped = AsanaSync::factory()->stoppedHalfway()->create(['workspace_id' => $owner->current_workspace_id, 'user_id' => $owner->id]);
+
+        $this->actingAs($owner)->getJson("/api/v1/workspaces/{$owner->current_workspace_id}/asana-sync")->assertJsonPath('data.can_resume', true);
+        $this->actingAs($owner)->postJson("/api/v1/workspaces/{$owner->current_workspace_id}/asana-sync", ['dry_run' => false])
+            ->assertAccepted()
+            ->assertJsonPath('data.import.id', $stopped->id);
+
+        (new ContinueAsanaSync($stopped->id))->handle();
+
+        $this->assertSame('completed', $stopped->fresh()->status);
+        $this->assertSame(100.0, $stopped->fresh()->percent());
+        $this->assertTrue(Task::query()->where('asana_gid', 'T2')->exists());
+    }
+
+    public function test_members_cannot_use_the_asana_import(): void
+    {
+        $owner = $this->createUserWithWorkspace();
+        $member = User::factory()->create();
+        $owner->currentWorkspace->members()->attach($member->id, ['role' => 'member', 'status' => 'active', 'joined_at' => now()]);
+
+        $this->actingAs($member)->getJson("/api/v1/workspaces/{$owner->current_workspace_id}/asana-sync")->assertForbidden();
+        $this->actingAs($member)->postJson("/api/v1/workspaces/{$owner->current_workspace_id}/asana-sync", ['dry_run' => true])->assertForbidden();
+    }
+
+    public function test_teams_come_over_with_members_and_photos_matching_other_email_addresses(): void
+    {
+        Storage::fake('public');
+        $owner = $this->createUserWithWorkspace();
+        $teammate = User::factory()->create(['name' => 'Teammate', 'email' => 'teammate@company.example']);
+        $owner->currentWorkspace->members()->attach($teammate->id, ['role' => 'member', 'status' => 'active', 'joined_at' => now()]);
+        $owner->currentWorkspace->forceFill(['settings' => ['asana_email_aliases' => ['teammate@example.com' => 'teammate@company.example']]])->save();
+        $this->fakeAsana();
+
+        $this->artisan('asana:import', ['email' => $owner->email])->assertSuccessful();
+
+        $team = Team::query()->where('asana_gid', 'TM1')->sole();
+        $this->assertSame(['Platform', 'Hey, we are the platform team!'], [$team->name, $team->description]);
+        $this->assertSame(['Teammate' => 'lead'], $team->members()->get()->mapWithKeys(fn (User $member): array => [$member->name => $member->pivot->role])->all());
+        $this->assertSame($team->id, Project::query()->where('asana_gid', 'P1')->value('team_id'));
+        $this->assertSame($teammate->id, Task::query()->where('asana_gid', 'T1')->value('assignee_id'));
+        Storage::disk('public')->assertExists($teammate->fresh()->avatar_path);
+        $this->assertArrayHasKey('Studio Contact', AsanaSync::query()->sole()->unmatched_people);
+
+        $project = Project::query()->where('asana_gid', 'P1')->sole();
+        $this->assertSame([$team->id => 'viewer'], $project->teams()->pluck('project_teams.role', 'teams.id')->all());
+        $this->assertSame([$teammate->id => 'commenter'], $project->members()->pluck('project_members.role', 'users.id')->all());
+        $this->assertSame(2, AsanaSync::query()->sole()->results['P1']['shares_new']);
+    }
+
+    public function test_sharing_already_matching_asana_is_left_alone_and_weberflow_additions_are_kept(): void
+    {
+        $owner = $this->createUserWithWorkspace();
+        $teammate = User::factory()->create(['email' => 'teammate@example.com']);
+        $colleague = User::factory()->create();
+        foreach ([$teammate, $colleague] as $person) {
+            $owner->currentWorkspace->members()->attach($person->id, ['role' => 'member', 'status' => 'active', 'joined_at' => now()]);
+        }
+        $this->fakeAsana();
+        $this->artisan('asana:import', ['email' => $owner->email])->assertSuccessful();
+        $project = Project::query()->where('asana_gid', 'P1')->sole();
+        $project->members()->attach($colleague->id, ['role' => 'editor']);
+        $project->members()->updateExistingPivot($teammate->id, ['role' => 'viewer']);
+
+        $this->artisan('asana:import', ['email' => $owner->email, '--teams-only' => true])
+            ->expectsOutputToContain('Project sharing: 0 added, 1 changed')
+            ->assertSuccessful();
+
+        $this->assertSame([$teammate->id => 'commenter', $colleague->id => 'editor'], $project->members()->orderBy('users.id')->pluck('project_members.role', 'users.id')->all());
+    }
+
     public function test_sections_missing_from_the_project_list_are_created_from_the_tasks(): void
     {
         $owner = $this->createUserWithWorkspace();
@@ -162,12 +335,22 @@ class AsanaImportTest extends TestCase
             "{$api}/projects/P1/sections*" => Http::response(['data' => [['gid' => 'SEC1', 'name' => 'To do'], ['gid' => 'SEC2', 'name' => 'Done']]]),
             "{$api}/projects/P1?*" => Http::response(['data' => [
                 'gid' => 'P1', 'name' => 'Bug Tracking', 'notes' => 'Portal bugs', 'archived' => false, 'privacy_setting' => 'private',
-                'start_on' => null, 'due_on' => '2026-12-31', 'created_at' => '2026-10-01T00:00:00.000Z', 'current_status_update' => ['status_type' => 'at_risk'],
+                'start_on' => null, 'due_on' => '2026-12-31', 'created_at' => '2026-10-01T00:00:00.000Z', 'current_status_update' => ['status_type' => 'at_risk'], 'team' => ['gid' => 'TM1', 'name' => 'Platform'],
             ]]),
             "{$api}/projects*" => Http::response(['data' => [[
                 'gid' => 'P1', 'name' => 'Bug Tracking', 'notes' => 'Portal bugs', 'archived' => false, 'privacy_setting' => 'private',
-                'start_on' => null, 'due_on' => '2026-12-31', 'created_at' => '2026-10-01T00:00:00.000Z', 'current_status_update' => ['status_type' => 'at_risk'],
+                'start_on' => null, 'due_on' => '2026-12-31', 'created_at' => '2026-10-01T00:00:00.000Z', 'current_status_update' => ['status_type' => 'at_risk'], 'team' => ['gid' => 'TM1', 'name' => 'Platform'],
             ]], 'next_page' => null]),
+            "{$api}/teams/TM1*" => Http::response(['data' => ['gid' => 'TM1', 'description' => 'Hey, we are the platform team!']]),
+            "{$api}/memberships*" => Http::response(['data' => [
+                ['access_level' => 'viewer', 'member' => ['gid' => 'TM1', 'name' => 'Platform', 'resource_type' => 'team']],
+                ['access_level' => 'commenter', 'member' => ['gid' => 'U1', 'name' => 'Teammate', 'email' => 'teammate@example.com', 'resource_type' => 'user']],
+                ['access_level' => 'admin', 'member' => ['gid' => 'U2', 'name' => 'Outside Person', 'email' => 'outside@example.com', 'resource_type' => 'user']],
+            ]]),
+            "{$api}/team_memberships*" => Http::response(['data' => [
+                ['is_admin' => true, 'user' => ['gid' => 'U1', 'name' => 'Teammate', 'email' => 'teammate@example.com', 'photo' => ['image_128x128' => 'https://files.example.com/u1.png']]],
+                ['is_admin' => false, 'user' => ['gid' => 'U3', 'name' => 'Studio Contact', 'email' => 'contact@studio.example']],
+            ]]),
             "{$api}/tasks/T1/subtasks*" => Http::response(['data' => [$task('S1', 'Write a failing test', ['memberships' => []])]]),
             "{$api}/tasks/T1/stories*" => Http::response(['data' => [
                 ['gid' => 'C0', 'resource_subtype' => 'assigned', 'text' => 'assigned to Teammate', 'created_at' => '2026-11-02T10:00:00.000Z', 'created_by' => null],
@@ -191,6 +374,7 @@ class AsanaImportTest extends TestCase
                     'dependencies' => [['gid' => 'T1']],
                 ]),
             ], 'next_page' => null]),
+            'files.example.com/u1.png' => Http::response(base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=')),
             'files.example.com/*' => Http::response('fake-png-bytes'),
         ]);
     }

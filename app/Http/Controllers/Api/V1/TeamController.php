@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\Project;
 use App\Models\Team;
 use App\Models\Workspace;
 use Illuminate\Http\JsonResponse;
@@ -16,7 +17,23 @@ class TeamController extends Controller
     {
         Gate::authorize('view', $workspace);
 
-        return response()->json(['data' => $workspace->teams()->with('members:id,name,email')->withCount('projects')->get()->map(fn (Team $team): array => $this->teamData($team))]);
+        return response()->json(['data' => $workspace->teams()->with('members:id,name,email,avatar_path')->withCount('projects')->get()->map(fn (Team $team): array => $this->teamData($team))]);
+    }
+
+    /**
+     * One team with its people and the projects this person can open.
+     */
+    public function show(Request $request, Team $team): JsonResponse
+    {
+        Gate::authorize('view', $team->workspace);
+        $team->load('members:id,name,email,avatar_path')->loadCount('projects');
+        $projects = $team->projects()->orderBy('name')->get(['id', 'workspace_id', 'owner_id', 'name', 'status', 'privacy'])
+            ->each(fn (Project $project) => $project->setRelation('workspace', $team->workspace))
+            ->filter(fn (Project $project): bool => $request->user()->can('view', $project))
+            ->map(fn (Project $project): array => ['id' => $project->id, 'name' => $project->name, 'status' => $project->status])
+            ->values();
+
+        return response()->json(['data' => [...$this->teamData($team), 'projects' => $projects]]);
     }
 
     public function store(Request $request, Workspace $workspace): JsonResponse
@@ -29,7 +46,7 @@ class TeamController extends Controller
         $team = $workspace->teams()->create($validated);
         $team->members()->attach($request->user()->id, ['role' => 'lead']);
 
-        return response()->json(['data' => $this->teamData($team->load('members:id,name,email')->loadCount('projects'))], 201);
+        return response()->json(['data' => $this->teamData($team->load('members:id,name,email,avatar_path')->loadCount('projects'))], 201);
     }
 
     public function update(Request $request, Team $team): JsonResponse
@@ -41,7 +58,7 @@ class TeamController extends Controller
         ]);
         $team->update($validated);
 
-        return response()->json(['data' => $this->teamData($team->load('members:id,name,email')->loadCount('projects'))]);
+        return response()->json(['data' => $this->teamData($team->load('members:id,name,email,avatar_path')->loadCount('projects'))]);
     }
 
     public function destroy(Request $request, Team $team): JsonResponse
@@ -61,7 +78,7 @@ class TeamController extends Controller
         ]);
         $team->members()->syncWithoutDetaching([$validated['user_id'] => ['role' => $validated['role'] ?? 'member']]);
 
-        return response()->json(['data' => $this->teamData($team->load('members:id,name,email')->loadCount('projects'))], 201);
+        return response()->json(['data' => $this->teamData($team->load('members:id,name,email,avatar_path')->loadCount('projects'))], 201);
     }
 
     public function removeMember(Request $request, Team $team, int $userId): JsonResponse
@@ -80,7 +97,7 @@ class TeamController extends Controller
             'name' => $team->name,
             'description' => $team->description,
             'projects_count' => (int) $team->projects_count,
-            'members' => $team->members->map(fn ($member): array => ['id' => $member->id, 'name' => $member->name, 'email' => $member->email, 'role' => $member->pivot->role])->values(),
+            'members' => $team->members->map(fn ($member): array => ['id' => $member->id, 'name' => $member->name, 'email' => $member->email, 'role' => $member->pivot->role, 'avatar_url' => $member->avatar_path ? asset('storage/'.$member->avatar_path) : null])->values(),
         ];
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\Task;
+use App\Notifications\Concerns\SendsInAppAndPush;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -10,7 +11,7 @@ use Illuminate\Notifications\Notification;
 
 class TaskDueSoon extends Notification implements ShouldQueue
 {
-    use Queueable;
+    use Queueable, SendsInAppAndPush;
 
     /** @var int */
     public $tries = 3;
@@ -23,7 +24,7 @@ class TaskDueSoon extends Notification implements ShouldQueue
     public function via(object $notifiable): array
     {
         $preference = $notifiable->notificationPreference;
-        $channels = ($preference?->in_app_notifications ?? true) ? ['database'] : [];
+        $channels = $this->inAppChannels($notifiable);
 
         if ($preference?->deadlines_email ?? true) {
             $channels[] = 'mail';
@@ -50,5 +51,13 @@ class TaskDueSoon extends Notification implements ShouldQueue
     private function dueText(): string
     {
         return $this->task->due_date?->isToday() ? 'today' : 'tomorrow';
+    }
+
+    /**
+     * @return array{title: string, body: string, url: string, tag: string}
+     */
+    public function toPush(object $notifiable): array
+    {
+        return $this->pushMessage($this->task->title, 'Due '.$this->dueText().'.', $this->task->appUrl());
     }
 }

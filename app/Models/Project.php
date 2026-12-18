@@ -79,9 +79,38 @@ class Project extends Model
         return $this->belongsToMany(Portfolio::class)->withTimestamps();
     }
 
+    /**
+     * Teams the project is shared with; everyone on a team gets its role.
+     */
+    public function teams(): BelongsToMany
+    {
+        return $this->belongsToMany(Team::class, 'project_teams')->withPivot('role')->withTimestamps();
+    }
+
+    /**
+     * The person's own role on the project, or else the strongest role a team of theirs was given.
+     */
     public function projectRoleFor(User $user): ?string
     {
-        return $this->members()->whereKey($user->getKey())->first()?->pivot->role;
+        $ownRole = $this->members()->whereKey($user->getKey())->first()?->pivot->role;
+
+        if ($ownRole !== null) {
+            return $ownRole;
+        }
+
+        $teamRoles = $this->teams()->whereHas('members', fn (Builder $members) => $members->whereKey($user->getKey()))->pluck('project_teams.role');
+
+        return collect(['editor', 'commenter', 'viewer'])->first(fn (string $role): bool => $teamRoles->contains($role));
+    }
+
+    /**
+     * Projects the user was added to, on their own or through one of their teams.
+     */
+    public function scopeSharedWith(Builder $query, User $user): void
+    {
+        $query->where(fn (Builder $shared) => $shared
+            ->whereHas('members', fn (Builder $members) => $members->whereKey($user->id))
+            ->orWhereHas('teams.members', fn (Builder $members) => $members->whereKey($user->id)));
     }
 
     /**
@@ -102,7 +131,7 @@ class Project extends Model
             }
 
             $visible->orWhere('owner_id', $user->id)
-                ->orWhereHas('members', fn (Builder $members) => $members->whereKey($user->id));
+                ->orWhere(fn (Builder $shared) => $shared->sharedWith($user));
         });
     }
 

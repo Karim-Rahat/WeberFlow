@@ -30,6 +30,12 @@ Route::view('/app/{workspace}/{project}', 'app')
     ->whereNumber('project')
     ->name('projects.open');
 
+// Every other screen has its own address too (settings sections, inbox threads, project tabs and so on);
+// the app reads the rest of the path itself.
+Route::view('/app/{workspace}/{page}', 'app')
+    ->where('page', '.+')
+    ->name('app.page');
+
 Route::get('/implementation-plan', function () {
     return response()->file(base_path('IMPLEMENTATION_PLAN.md'), [
         'Content-Type' => 'text/markdown; charset=UTF-8',

@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\Task;
+use App\Notifications\Concerns\SendsInAppAndPush;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -10,14 +11,14 @@ use Illuminate\Notifications\Notification;
 
 class ApprovalDecided extends Notification implements ShouldQueue
 {
-    use Queueable;
+    use Queueable, SendsInAppAndPush;
 
     public function __construct(public Task $task, public string $deciderName) {}
 
     public function via(object $notifiable): array
     {
         $preference = $notifiable->notificationPreference;
-        $channels = ($preference?->in_app_notifications ?? true) ? ['database'] : [];
+        $channels = $this->inAppChannels($notifiable);
 
         if ($preference?->assignments_email ?? true) {
             $channels[] = 'mail';
@@ -48,5 +49,13 @@ class ApprovalDecided extends Notification implements ShouldQueue
             'rejected' => 'rejected',
             default => 'requested changes on',
         };
+    }
+
+    /**
+     * @return array{title: string, body: string, url: string, tag: string}
+     */
+    public function toPush(object $notifiable): array
+    {
+        return $this->pushMessage($this->task->title, $this->deciderName.' '.$this->decisionText().' your approval request.', $this->task->appUrl());
     }
 }

@@ -1,16 +1,26 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useEcho } from '@laravel/echo-react';
-import { Bell, Check, ImagePlus, LoaderCircle, MessageSquarePlus, Search, Send, UserRound, X } from 'lucide-react';
+import { AtSign, Bell, CalendarClock, Check, CheckCheck, CircleCheckBig, ImagePlus, LoaderCircle, MessageSquare, MessageSquarePlus, Search, Send, UserPlus, UserRound, X } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
 import { Input } from '../components/ui/input';
+import { appPath, goTo, useAppLocation } from '../lib/routes';
 
 type User = { id: number; name: string };
 type Workspace = { id: number; name: string; slug: string };
 type Member = { id: number; name: string; email: string; role: string };
 type Conversation = { user: { id: number; name: string }; last_message: { body: string; created_at: string; from_me: boolean }; unread_count: number };
 type ThreadMessage = { id: number; body: string; created_at: string; from_me: boolean; image_url: string | null; image_name: string | null; sender: { id: number; name: string } };
-type InboxItem = { id: string; data: { title?: string; message?: string }; read_at: string | null; created_at: string };
+type InboxItem = { id: string; kind: 'assigned' | 'due' | 'approval' | 'comment' | 'mention' | 'update'; data: { title?: string; message?: string }; read_at: string | null; created_at: string; task: { id: number; title: string; project: string; url: string } | null };
+
+const kindIcon: Record<InboxItem['kind'], React.ReactNode> = {
+    assigned: <UserPlus size={16} />,
+    due: <CalendarClock size={16} />,
+    approval: <CircleCheckBig size={16} />,
+    comment: <MessageSquare size={16} />,
+    mention: <AtSign size={16} />,
+    update: <Bell size={16} />,
+};
 
 async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
     const token = document.cookie.split('; ').find((cookie) => cookie.startsWith('XSRF-TOKEN='))?.split('=')[1];
@@ -60,7 +70,10 @@ function imageProblem(file: File): string | null {
 const initials = (name: string): string => name.split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase();
 
 export function InboxView({ user, workspace }: { user: User; workspace: Workspace }) {
-    const [tab, setTab] = useState<'messages' | 'notifications'>('messages');
+    const location = useAppLocation();
+    const tab: 'messages' | 'notifications' = location.segments[0] === 'notifications' ? 'notifications' : 'messages';
+    const threadUserId = location.segments[0] === 'messages' ? Number(location.segments[1]) || null : null;
+    const setTab = (next: 'messages' | 'notifications') => goTo(appPath(workspace.slug, 'inbox', next === 'notifications' ? 'notifications' : null));
 
     const [conversations, setConversations] = useState<Conversation[]>([]);
     const [members, setMembers] = useState<Member[]>([]);
@@ -110,6 +123,13 @@ export function InboxView({ user, workspace }: { user: User; workspace: Workspac
     }, [tab]);
 
     useEffect(() => {
+        const reload = () => void loadNotifications();
+        window.addEventListener('weberflow:notification', reload);
+
+        return () => window.removeEventListener('weberflow:notification', reload);
+    }, []);
+
+    useEffect(() => {
         const handle = setTimeout(() => {
             const query = search.trim();
             if (query === '') {
@@ -140,11 +160,48 @@ export function InboxView({ user, workspace }: { user: User; workspace: Workspac
 
     async function openConversation(member: Member): Promise<void> {
         setError('');
+        goTo(appPath(workspace.slug, 'inbox', 'messages', member.id));
         setActive(member);
         setSearch('');
         setMembers([]);
         await loadThread(member);
     }
+
+    // Follow the address: a shared /inbox/messages/{id} link, or the back button, opens that conversation.
+    useEffect(() => {
+        if (threadUserId === null) {
+            setActive(null);
+            setThread([]);
+
+            return;
+        }
+
+        if (active?.id === threadUserId) {
+            return;
+        }
+
+        if (threadUserId === user.id) {
+            void openConversation({ id: user.id, name: `${user.name} (You)`, email: 'Personal notes', role: '' });
+
+            return;
+        }
+
+        const known = conversations.find((conversation) => conversation.user.id === threadUserId)?.user;
+
+        if (known) {
+            void openConversation({ id: known.id, name: known.name, email: '', role: '' });
+
+            return;
+        }
+
+        request<{ data: Member[] }>(`/api/v1/workspaces/${workspace.id}/members`).then(({ data }) => {
+            const member = data.find((candidate) => candidate.id === threadUserId);
+
+            if (member) {
+                void openConversation(member);
+            }
+        }).catch(() => undefined);
+    }, [threadUserId, conversations.length]);
 
     function pickImage(event: React.ChangeEvent<HTMLInputElement>): void {
         const file = event.target.files?.[0] ?? null;
@@ -216,6 +273,24 @@ export function InboxView({ user, workspace }: { user: User; workspace: Workspac
         await csrf();
         await request(`/api/v1/notifications/${id}/read`, { method: 'POST' });
         await loadNotifications();
+        window.dispatchEvent(new Event('weberflow:notifications-changed'));
+    }
+
+    async function markAllRead(): Promise<void> {
+        await csrf();
+        await request('/api/v1/notifications/read-all', { method: 'POST' });
+        await loadNotifications();
+        window.dispatchEvent(new Event('weberflow:notifications-changed'));
+    }
+
+    async function openNotification(item: InboxItem): Promise<void> {
+        if (!item.read_at) {
+            void markRead(item.id);
+        }
+        if (item.task) {
+            const target = new URL(item.task.url, window.location.origin);
+            goTo(target.pathname + target.search);
+        }
     }
 
     const selfConversation = conversations.find((conversation) => conversation.user.id === user.id);
@@ -400,19 +475,24 @@ export function InboxView({ user, workspace }: { user: User; workspace: Workspac
                 </Card>
             ) : (
                 <Card className="overflow-hidden">
+                    {items !== null && items.some((item) => !item.read_at) && <div className="flex justify-end border-b border-[#dce3dc] px-4 py-2 dark:border-[#303a33]"><Button variant="ghost" size="sm" onClick={() => void markAllRead()}><CheckCheck size={14} />Mark all as read</Button></div>}
                     {items === null ? (
                         <LoaderCircle className="m-8 animate-spin text-brand-600" />
                     ) : (
                         <div className="divide-y divide-[#dce3dc] stagger-children dark:divide-[#303a33]">
                             {items.map((item) => (
-                                <article key={item.id} className={`flex items-start gap-3 p-5 ${item.read_at ? 'opacity-60' : ''}`}>
-                                    <Bell size={17} className="mt-0.5 text-brand-600" />
-                                    <div className="flex-1">
-                                        <strong className="text-sm">{item.data.title ?? item.data.message ?? 'WeberFlow update'}</strong>
-                                        <p className="mt-1 text-xs text-[#68736c]">{new Date(item.created_at).toLocaleString()}</p>
-                                    </div>
+                                <article key={item.id} className={`group flex items-start gap-3 ${item.read_at ? 'opacity-60' : 'bg-brand-50/40 dark:bg-brand-900/10'}`}>
+                                    <button type="button" disabled={!item.task} onClick={() => void openNotification(item)} className="flex min-w-0 flex-1 items-start gap-3 p-5 text-left enabled:cursor-pointer enabled:hover:bg-[#f4f6f1] disabled:cursor-default dark:enabled:hover:bg-[#222a25]">
+                                        <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-brand-50 text-brand-700 dark:bg-brand-900 dark:text-brand-300">{kindIcon[item.kind] ?? <Bell size={16} />}</span>
+                                        <span className="min-w-0 flex-1">
+                                            <strong className="block truncate text-sm">{item.task?.title ?? item.data.title ?? 'WeberFlow update'}</strong>
+                                            <span className="block text-sm text-[#3f4a43] dark:text-[#c9d1cb]">{item.data.message}{!item.task && <em className="block text-xs not-italic text-[#8a958d]">You can no longer open this task.</em>}</span>
+                                            <span className="mt-1 block text-xs text-[#68736c]">{item.task ? `${item.task.project} · ` : ''}{new Date(item.created_at).toLocaleString()}</span>
+                                        </span>
+                                        {!item.read_at && <span aria-label="Unread" className="mt-2 size-2 shrink-0 rounded-full bg-brand-600" />}
+                                    </button>
                                     {!item.read_at && (
-                                        <Button variant="ghost" size="sm" onClick={() => void markRead(item.id)}>
+                                        <Button variant="ghost" size="sm" className="mr-3 mt-4 shrink-0" onClick={() => void markRead(item.id)}>
                                             <Check size={14} />Read
                                         </Button>
                                     )}
