@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type DragEvent, type FormEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight, Filter, LayoutDashboard, List, ListChecks, MessageSquare, MoreHorizontal, PanelLeftOpen, Paperclip, Pencil, Plus, Search, SlidersHorizontal, Star, Trash2, Users, X } from 'lucide-react';
 import { ResizeHandle, useResizableWidth } from '../components/resize-handle';
 import { Button } from '../components/ui/button';
@@ -668,7 +669,8 @@ function AddSection({ onAdd }: { onAdd: (name: string) => Promise<void> }) {
 }
 
 /**
- * The list's assignee cell: a menu of people with their photos, opened in place over the list so it is never cut off.
+ * The list's assignee cell: a menu of people with their photos. The menu is placed on the page body, since the
+ * list's entrance animations leave a transform behind that would otherwise move and clip a fixed menu.
  */
 function AssigneePicker({ task, members, onChange }: { task: Task; members: Member[]; onChange: (assigneeId: number | null) => void }) {
     const button = useRef<HTMLButtonElement | null>(null);
@@ -727,14 +729,14 @@ function AssigneePicker({ task, members, onChange }: { task: Task; members: Memb
             <span className="min-w-0 flex-1 truncate">{task.assignee?.name ?? 'Unassigned'}</span>
             <ChevronDown size={14} className="shrink-0" />
         </button>
-        {position && <div ref={menu} style={position} className="fixed z-50 grid max-h-80 grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-lg border border-[#e0dddc] bg-white text-sm shadow-xl dark:border-[#4b4c4f] dark:bg-[#252628]">
+        {position && createPortal(<div ref={menu} style={position} className="fixed z-50 grid max-h-80 grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-lg border border-[#e0dddc] bg-white text-sm shadow-xl dark:border-[#4b4c4f] dark:bg-[#252628]">
             <input autoFocus value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && matches[0]) choose(matches[0].id); }} placeholder="Search people" aria-label="Search people" className="border-b border-[#edeae9] bg-transparent px-3 py-2 text-xs outline-none dark:border-[#3d3e40]" />
             <ul role="listbox" aria-label={`Choose assignee for ${task.title}`} className="overflow-y-auto p-1">
                 {search.trim() === '' && <li role="option" aria-selected={!task.assignee}><button type="button" onClick={() => choose(null)} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-[#f1f0ef] dark:hover:bg-[#363638]">{unassignedIcon}<span className="flex-1">Unassigned</span>{!task.assignee && <Check size={14} />}</button></li>}
                 {matches.map((member) => <li key={member.id} role="option" aria-selected={task.assignee?.id === member.id}><button type="button" onClick={() => choose(member.id)} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-[#f1f0ef] dark:hover:bg-[#363638]"><Avatar name={member.name} src={member.avatar_url} size="xs" /><span className="min-w-0 flex-1 truncate">{member.name}</span>{task.assignee?.id === member.id && <Check size={14} />}</button></li>)}
                 {matches.length === 0 && <li className="px-2 py-3 text-center text-xs text-[#8b8c8d]">No one matches “{search.trim()}”</li>}
             </ul>
-        </div>}
+        </div>, document.body)}
     </>;
 }
 
