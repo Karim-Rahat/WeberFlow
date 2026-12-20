@@ -8,6 +8,8 @@ use App\Http\Requests\UpdateProjectRequest;
 use App\Http\Resources\ProjectResource;
 use App\Models\Project;
 use App\Models\Workspace;
+use Closure;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -20,7 +22,7 @@ class ProjectController extends Controller
         $this->ensureWorkspaceMember($request, $workspace);
 
         return ProjectResource::collection(
-            $workspace->projects()->visibleTo($request->user(), $workspace)->withCount('tasks')->latest()->get(),
+            $workspace->projects()->visibleTo($request->user(), $workspace)->withFavoriteFlagFor($request->user())->withCount('tasks')->latest()->get(),
         );
     }
 
@@ -46,13 +48,13 @@ class ProjectController extends Controller
         Gate::authorize('view', $project);
 
         return new ProjectResource($project->load([
-            'tasks' => fn ($query) => $query->with(['assignee', 'predecessors.assignee', 'customFields', 'coverImage'])->withCount(['attachments', 'comments', 'subtasks']),
+            'tasks' => fn ($query) => $query->with(['assignee', 'creator', 'tags', 'predecessors.assignee', 'customFields', 'coverImage'])->withCount(['attachments', 'comments', 'subtasks']),
             'sections',
             'customFields',
             'forms',
             'members',
             'statusUpdates',
-        ])->loadCount('tasks'));
+        ])->loadCount('tasks')->loadExists($this->favoriteFlag($request)));
     }
 
     public function update(UpdateProjectRequest $request, Project $project): ProjectResource
@@ -66,7 +68,7 @@ class ProjectController extends Controller
 
         $project->update($request->safe()->only(['name', 'description', 'status', 'start_date', 'due_date', 'privacy', 'team_id']));
 
-        return new ProjectResource($project->load(['members', 'statusUpdates'])->loadCount('tasks'));
+        return new ProjectResource($project->load(['members', 'statusUpdates'])->loadCount('tasks')->loadExists($this->favoriteFlag($request)));
     }
 
     public function workload(Request $request, Project $project): JsonResponse
@@ -88,6 +90,16 @@ class ProjectController extends Controller
             ]);
 
         return response()->json(['data' => $rows]);
+    }
+
+    /**
+     * Loads an is_favorite flag saying whether the signed-in person starred the project.
+     *
+     * @return array<string, Closure>
+     */
+    private function favoriteFlag(Request $request): array
+    {
+        return ['favoritedBy as is_favorite' => fn (Builder $favorites) => $favorites->whereKey($request->user()->id)];
     }
 
     private function ensureWorkspaceMember(Request $request, Workspace $workspace): void

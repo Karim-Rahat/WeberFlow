@@ -69,11 +69,12 @@ class WorkspaceController extends Controller
                     ->orWhere('users.email', 'like', '%'.$search.'%'),
             ))
             ->orderBy('name')
-            ->get(['users.id', 'users.name', 'users.email'])
+            ->get(['users.id', 'users.name', 'users.email', 'users.avatar_path'])
             ->map(fn ($member): array => [
                 'id' => $member->id,
                 'name' => $member->name,
                 'email' => $member->email,
+                'avatar_url' => $member->avatar_path ? asset('storage/'.$member->avatar_path) : null,
                 'role' => $member->pivot->role instanceof WorkspaceRole ? $member->pivot->role->value : $member->pivot->role,
             ]);
 

@@ -20,7 +20,7 @@ class TaskController extends Controller
     {
         $this->authorizeTask($request, $task, 'view');
 
-        return new TaskResource($task->load(['project:id,name', 'assignee', 'predecessors', 'subtasks.assignee', 'customFields', 'comments.author', 'attachments', 'activities.actor', 'timeEntries.user', 'approvalDecider']));
+        return new TaskResource($task->load(['project:id,name', 'assignee', 'creator', 'tags', 'predecessors', 'subtasks.assignee', 'customFields', 'comments.author', 'attachments', 'activities.actor', 'timeEntries.user', 'approvalDecider']));
     }
 
     public function update(UpdateTaskRequest $request, Task $task, RunAutomationRules $runAutomationRules, SyncTaskCompletionSection $syncTaskCompletionSection): TaskResource

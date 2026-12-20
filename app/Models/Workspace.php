@@ -45,6 +45,11 @@ class Workspace extends Model
         return $this->hasMany(Project::class);
     }
 
+    public function tags(): HasMany
+    {
+        return $this->hasMany(Tag::class);
+    }
+
     public function teams(): HasMany
     {
         return $this->hasMany(Team::class)->orderBy('name');

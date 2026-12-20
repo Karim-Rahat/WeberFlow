@@ -17,6 +17,7 @@ class ProjectResource extends JsonResource
             'privacy' => $this->privacy,
             'team_id' => $this->team_id,
             'owner_id' => $this->owner_id,
+            'is_favorite' => $this->whenHas('is_favorite', fn ($isFavorite): bool => (bool) $isFavorite),
             'members' => $this->whenLoaded('members', fn () => $this->members->map(fn ($member): array => ['id' => $member->id, 'name' => $member->name, 'email' => $member->email, 'role' => $member->pivot->role])),
             'latest_status' => $this->whenLoaded('statusUpdates', fn (): ?array => $this->statusUpdates->first() ? ['status' => $this->statusUpdates->first()->status, 'title' => $this->statusUpdates->first()->title, 'created_at' => $this->statusUpdates->first()->created_at->toISOString()] : null),
             'start_date' => $this->start_date?->toDateString(),

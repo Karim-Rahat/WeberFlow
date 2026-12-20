@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { useEcho } from '@laravel/echo-react';
-import { Activity, CalendarDays, Check, ChevronDown, Circle, ClipboardCheck, Download, Expand, Link2, LoaderCircle, MoreHorizontal, Paperclip, Play, Plus, Share2, Square, Star, Timer, Trash2, UserRound, X } from 'lucide-react';
+import { Activity, CalendarDays, Check, ChevronDown, Circle, ClipboardCheck, Download, Expand, Link2, LoaderCircle, MoreHorizontal, Paperclip, Play, Plus, Share2, Square, Star, Tag as TagIcon, Timer, Trash2, UserRound, X } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import type { JSONContent } from '@tiptap/core';
 import { RichCommentEditor, RichTextView } from '../components/rich-text-editor';
 import { request, type Task, type Workspace } from './planning-view';
+import { TagChip, type TaskTag } from './scale-ui';
 
 type Member = { id: number; name: string; email: string };
 type Comment = { id: number; body: string; content?: JSONContent | null; author: { id: number; name: string }; created_at: string };
@@ -38,18 +39,40 @@ export function AsanaTaskDetail({ taskId, projectId, workspace, onClose, onChang
     const [task, setTask] = useState<DetailedTask | null>(null);
     const [members, setMembers] = useState<Member[]>([]);
     const [projectTasks, setProjectTasks] = useState<Task[]>([]);
+    const [workspaceTags, setWorkspaceTags] = useState<TaskTag[]>([]);
     const [tab, setTab] = useState<'comments' | 'activity'>('comments');
     const [message, setMessage] = useState('');
 
     async function load() {
-        const [{ data: taskData }, { data: memberData }, projectData] = await Promise.all([
+        const [{ data: taskData }, { data: memberData }, projectData, { data: tagData }] = await Promise.all([
             request<{ data: DetailedTask }>(`/api/v1/tasks/${taskId}`),
             request<{ data: Member[] }>(`/api/v1/workspaces/${workspace.id}/members`),
             request<ProjectTasks>(`/api/v1/projects/${projectId}`),
+            request<{ data: TaskTag[] }>(`/api/v1/workspaces/${workspace.id}/tags`),
         ]);
         setTask(taskData);
         setMembers(memberData);
         setProjectTasks(projectData.data.tasks);
+        setWorkspaceTags(tagData);
+    }
+
+    async function addTag(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const name = String(new FormData(form).get('name') ?? '').trim();
+        if (!name) return;
+        await request(`/api/v1/tasks/${taskId}/tags`, { method: 'POST', body: JSON.stringify({ name }) });
+        form.reset();
+        await load();
+        await onChanged();
+        setMessage('Tag added');
+    }
+
+    async function removeTag(tagId: number) {
+        await request(`/api/v1/tasks/${taskId}/tags/${tagId}`, { method: 'DELETE' });
+        await load();
+        await onChanged();
+        setMessage('Tag removed');
     }
 
     useEffect(() => {
@@ -194,6 +217,8 @@ export function AsanaTaskDetail({ taskId, projectId, workspace, onClose, onChang
                             <DetailRow label="Project" icon={<Circle size={17} />}><div className="flex items-center gap-2 py-2"><span className="size-3 rounded bg-[#a66dd4]" /><strong>{task.project.name}</strong><span className="text-[#6d6e6f]">Planning</span><ChevronDown size={14} /></div></DetailRow>
                             <DetailRow label="Priority" icon={<Star size={17} />}><select value={task.priority} onChange={(event) => update({ priority: event.target.value }, 'Priority updated')} className={`my-1 rounded px-2 py-1 text-xs font-semibold outline-none ${priorityClass(task.priority)}`}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="urgent">Urgent</option></select></DetailRow>
                             <DetailRow label="Status" icon={<Circle size={17} />}><select value={task.status} onChange={(event) => update({ status: event.target.value }, 'Status updated')} className={`my-1 rounded px-2 py-1 text-xs font-semibold outline-none ${statusClass(task.status)}`}><option value="not_started">Not started</option><option value="in_progress">In progress</option><option value="blocked">Blocked</option><option value="complete">Done</option></select></DetailRow>
+                            <DetailRow label="Tags" icon={<TagIcon size={17} />}><div className="flex flex-wrap items-center gap-1.5 py-2">{(task.tags ?? []).map((tag) => <TagChip key={tag.id} tag={tag} onRemove={() => void removeTag(tag.id)} />)}<form className="flex min-w-36 flex-1 gap-2" onSubmit={addTag}><input name="name" list={`tag-options-${task.id}`} maxLength={100} placeholder="Add tag" aria-label="Add tag" className="min-w-0 flex-1 bg-transparent py-1 outline-none" /><datalist id={`tag-options-${task.id}`}>{workspaceTags.filter((tag) => !(task.tags ?? []).some((current) => current.id === tag.id)).map((tag) => <option key={tag.id} value={tag.name} />)}</datalist><button aria-label="Add tag" className="text-[#4573d2]"><Plus size={17} /></button></form></div></DetailRow>
+                            <DetailRow label="Created by" icon={<UserRound size={17} />}><div className="py-2">{task.creator?.name ?? '—'}{task.created_at && <span className="ml-2 text-xs text-[#8b8c8d]">{new Date(task.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</span>}</div></DetailRow>
                             <DetailRow label="Task type" icon={<ClipboardCheck size={17} />}><select value={task.type} onChange={(event) => update({ type: event.target.value, is_milestone: event.target.value === 'milestone' }, 'Task type updated')} className="w-full bg-transparent py-2 outline-none"><option value="task">Task</option><option value="approval">Approval</option><option value="milestone">Milestone</option></select></DetailRow>
                             <DetailRow label="Estimate" icon={<Timer size={17} />}><div className="flex items-center gap-2 py-1"><input key={`${task.id}-${task.estimated_minutes}`} type="number" min={0} step={0.25} defaultValue={task.estimated_minutes ? task.estimated_minutes / 60 : ''} placeholder="Hours" onBlur={(event) => { const minutes = event.target.value ? Math.round(Number(event.target.value) * 60) : null; if (minutes !== task.estimated_minutes) update({ estimated_minutes: minutes }, 'Estimate updated'); }} className="w-24 bg-transparent py-1 outline-none" /><span className="text-xs">hours</span></div></DetailRow>
                             <DetailRow label="Repeat" icon={<Activity size={17} />}><select value={task.recurrence ?? ''} onChange={(event) => update({ recurrence: event.target.value || null }, 'Recurrence updated')} className="w-full bg-transparent py-2 outline-none"><option value="">Does not repeat</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select></DetailRow>

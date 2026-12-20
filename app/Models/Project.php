@@ -59,6 +59,22 @@ class Project extends Model
         return $this->belongsToMany(User::class, 'project_members')->withPivot('role')->withTimestamps();
     }
 
+    /**
+     * People who starred the project.
+     */
+    public function favoritedBy(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'project_favorites')->withTimestamps();
+    }
+
+    /**
+     * Adds an is_favorite flag saying whether the person starred each project.
+     */
+    public function scopeWithFavoriteFlagFor(Builder $query, User $user): void
+    {
+        $query->withExists(['favoritedBy as is_favorite' => fn (Builder $favorites) => $favorites->whereKey($user->id)]);
+    }
+
     public function statusUpdates(): MorphMany
     {
         return $this->morphMany(StatusUpdate::class, 'subject')->latest();

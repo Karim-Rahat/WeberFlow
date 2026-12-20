@@ -8,6 +8,7 @@ use App\Models\AsanaSync;
 use App\Models\Attachment;
 use App\Models\Comment;
 use App\Models\Project;
+use App\Models\Tag;
 use App\Models\Task;
 use App\Models\Team;
 use App\Models\User;
@@ -51,8 +52,11 @@ class AsanaImportTest extends TestCase
         $this->assertSame('high', $checkout->priority);
         $this->assertSame('To do', $checkout->section->name);
         $this->assertSame('2026-11-02', $checkout->created_at->toDateString());
+        $this->assertSame($teammate->id, $checkout->creator_id);
+        $this->assertSame([['Urgent', 'dark-red', 'TG1']], $checkout->tags->map(fn ($tag): array => [$tag->name, $tag->color, $tag->asana_gid])->all());
 
         $upload = Task::query()->where('asana_gid', 'T2')->sole();
+        $this->assertSame($owner->id, $upload->creator_id);
         $this->assertSame('complete', $upload->status);
         $this->assertNull($upload->assignee_id);
         $this->assertStringContainsString('Assigned in Asana to Outside Person', $upload->description);
@@ -83,6 +87,8 @@ class AsanaImportTest extends TestCase
         $this->assertSame(3, Task::query()->whereNotNull('asana_gid')->count());
         $this->assertSame(1, Comment::query()->whereNotNull('asana_gid')->count());
         $this->assertSame(1, Attachment::query()->whereNotNull('asana_gid')->count());
+        $this->assertSame(1, Tag::query()->count());
+        $this->assertSame(1, Task::query()->where('asana_gid', 'T1')->sole()->tags()->count());
     }
 
     public function test_named_projects_are_fetched_directly_without_listing_workspaces(): void
@@ -366,6 +372,8 @@ class AsanaImportTest extends TestCase
                 $task('T1', 'Checkout button disabled after going back', [
                     'num_subtasks' => 1,
                     'assignee' => ['gid' => 'U1', 'name' => 'Teammate', 'email' => 'teammate@example.com'],
+                    'created_by' => ['gid' => 'U1', 'name' => 'Teammate', 'email' => 'teammate@example.com'],
+                    'tags' => [['gid' => 'TG1', 'name' => 'Urgent', 'color' => 'dark-red']],
                     'custom_fields' => [['name' => 'Priority', 'display_value' => 'High']],
                 ]),
                 $task('T2', 'Image upload fails', [

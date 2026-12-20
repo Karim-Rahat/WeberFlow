@@ -53,6 +53,11 @@ class Task extends Model
         return $this->hasMany(self::class, 'recurring_parent_id');
     }
 
+    public function tags(): BelongsToMany
+    {
+        return $this->belongsToMany(Tag::class)->withTimestamps()->orderBy('tags.name');
+    }
+
     public function customFields(): BelongsToMany
     {
         return $this->belongsToMany(CustomField::class, 'custom_field_values')->withPivot('value')->withTimestamps();

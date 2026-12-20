@@ -7,6 +7,7 @@ use App\Models\Attachment;
 use App\Models\Comment;
 use App\Models\Project;
 use App\Models\ProjectSection;
+use App\Models\Tag;
 use App\Models\Task;
 use App\Models\Team;
 use App\Models\User;
@@ -40,7 +41,7 @@ class AsanaImporter
     /** Tasks whose comments, files and subtasks are fetched together. */
     private const BATCH_SIZE = 15;
 
-    private const TASK_FIELDS = 'name,notes,completed,completed_at,created_at,due_on,start_on,resource_subtype,approval_status,num_subtasks,assignee.email,assignee.name,assignee.photo.image_128x128,memberships.project.gid,memberships.section.gid,memberships.section.name,dependencies.gid,dependents.gid,custom_fields.name,custom_fields.display_value';
+    private const TASK_FIELDS = 'name,notes,completed,completed_at,created_at,due_on,start_on,resource_subtype,approval_status,num_subtasks,assignee.email,assignee.name,assignee.photo.image_128x128,created_by.email,created_by.name,created_by.photo.image_128x128,tags.name,tags.color,memberships.project.gid,memberships.section.gid,memberships.section.name,dependencies.gid,dependents.gid,custom_fields.name,custom_fields.display_value';
 
     /** Titles listed per project in a dry run's report. */
     private const SAMPLE_SIZE = 25;
@@ -482,7 +483,7 @@ class AsanaImporter
         $task->fill([
             'workspace_id' => $this->workspace->id,
             'section_id' => $sectionId,
-            'creator_id' => $task->creator_id ?? $this->owner->id,
+            'creator_id' => $this->person($asanaTask['created_by'] ?? null)?->id ?? $task->creator_id ?? $this->owner->id,
             'assignee_id' => $assignee?->id,
             'parent_id' => $parent?->id,
             'type' => $subtype === 'approval' ? 'approval' : 'task',
@@ -514,6 +515,10 @@ class AsanaImporter
             $task->save();
         }
 
+        if (! $this->sync->dry_run && $task->exists) {
+            $this->readTags($asanaTask['tags'] ?? [], $task);
+        }
+
         if ($this->sync->options['comments'] ?? true) {
             $this->readComments($asanaTask['gid'], $task);
         }
@@ -534,6 +539,38 @@ class AsanaImporter
             foreach ($subtasks as $subPosition => $subtask) {
                 $this->readTask($subtask, $project, $sectionId, $task, $subPosition);
             }
+        }
+    }
+
+    /**
+     * Give the task Asana's tags, creating each tag in the workspace once. Tags added in WeberFlow are kept.
+     *
+     * @param  list<array<string, mixed>>  $asanaTags
+     */
+    private function readTags(array $asanaTags, Task $task): void
+    {
+        $tagIds = [];
+
+        foreach ($asanaTags as $asanaTag) {
+            $name = Str::limit(trim((string) ($asanaTag['name'] ?? '')), 100, '');
+
+            if ($name === '') {
+                continue;
+            }
+
+            $tag = Tag::query()->where('workspace_id', $this->workspace->id)->where('asana_gid', $asanaTag['gid'])->first()
+                ?? Tag::query()->firstOrNew(['workspace_id' => $this->workspace->id, 'name' => $name]);
+            $tag->fill(['name' => $name, 'color' => $asanaTag['color'] ?? $tag->color, 'asana_gid' => $asanaTag['gid']]);
+
+            if ($tag->isDirty()) {
+                $tag->save();
+            }
+
+            $tagIds[] = $tag->id;
+        }
+
+        if ($tagIds !== []) {
+            $task->tags()->syncWithoutDetaching($tagIds);
         }
     }
 

@@ -27,6 +27,17 @@ class MessageInboxTest extends TestCase
         $response->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $member->id);
     }
 
+    public function test_workspace_members_include_their_photo_when_they_have_one(): void
+    {
+        [$owner, $member] = $this->workspaceTeam('amina@example.com', 'Amina Rahman');
+        $member->update(['avatar_path' => 'avatars/amina.png']);
+
+        $members = collect($this->actingAs($owner)->getJson('/api/v1/workspaces/'.$owner->current_workspace_id.'/members')->assertOk()->json('data'))->keyBy('id');
+
+        $this->assertSame(asset('storage/avatars/amina.png'), $members[$member->id]['avatar_url']);
+        $this->assertNull($members[$owner->id]['avatar_url']);
+    }
+
     public function test_member_can_send_message_and_it_appears_in_the_recipients_inbox(): void
     {
         [$owner, $member] = $this->workspaceTeam();

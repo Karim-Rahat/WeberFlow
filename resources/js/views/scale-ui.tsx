@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 export type ApiError = { message?: string; errors?: Record<string, string[]> };
 export type StatusUpdate = { id: number; status: string; title: string; body: string | null; author: { id: number; name: string }; created_at: string };
@@ -39,12 +39,40 @@ export function initials(name: string): string {
     return name.split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase();
 }
 
+/**
+ * A person's photo, or their initials when there is no photo or it fails to load.
+ */
 export function Avatar({ name, size = 'md', src }: { name: string; size?: 'xs' | 'sm' | 'md'; src?: string | null }) {
     const sizing = size === 'xs' ? 'size-5 text-[8px]' : size === 'sm' ? 'size-6 text-[9px]' : 'size-8 text-[11px]';
-    if (src) {
-        return <img src={src} alt={name} title={name} className={`${sizing} shrink-0 rounded-full object-cover`} />;
+    const [failedSrc, setFailedSrc] = useState<string | null>(null);
+    if (src && src !== failedSrc) {
+        return <img src={src} alt={name} title={name} onError={() => setFailedSrc(src)} className={`${sizing} shrink-0 rounded-full object-cover`} />;
     }
     return <span title={name} className={`grid shrink-0 place-items-center rounded-full bg-brand-100 font-bold text-brand-700 dark:bg-brand-900 dark:text-brand-300 ${sizing}`}>{initials(name)}</span>;
+}
+
+export type TaskTag = { id: number; name: string; color: string | null };
+
+const tagHues: Record<string, string> = {
+    red: 'bg-[#f06a6a] text-white', orange: 'bg-[#ec8d71] text-white', yellow: 'bg-[#f1bd6c] text-[#1e1f21]', green: 'bg-[#5da283] text-white',
+    teal: 'bg-[#4ecbc4] text-[#1e1f21]', blue: 'bg-[#4573d2] text-white', purple: 'bg-[#a66dd4] text-white', pink: 'bg-[#e8829c] text-white',
+    brown: 'bg-[#a87e5e] text-white', 'warm-gray': 'bg-[#8d84ad] text-white',
+};
+
+/**
+ * Asana's tag colors (dark-red, light-teal, none…) as chip classes; tags without a color are gray.
+ */
+export function tagClass(color: string | null): string {
+    const hue = (color ?? '').replace(/^(dark|light)-/, '');
+
+    return tagHues[hue] ?? 'bg-[#e8e5e4] text-[#1e1f21] dark:bg-[#454447] dark:text-[#f5f4f3]';
+}
+
+export function TagChip({ tag, onRemove }: { tag: TaskTag; onRemove?: () => void }) {
+    return <span className={`inline-flex max-w-full shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium ${tagClass(tag.color)}`} title={tag.name}>
+        <span className="truncate">{tag.name}</span>
+        {onRemove && <button type="button" aria-label={`Remove tag ${tag.name}`} onClick={onRemove} className="-mr-0.5 rounded px-0.5 leading-none opacity-70 hover:opacity-100">×</button>}
+    </span>;
 }
 
 export function PageHeader({ eyebrow, title, description, action }: { eyebrow: string; title: string; description?: string; action?: ReactNode }) {

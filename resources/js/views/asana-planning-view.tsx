@@ -8,12 +8,13 @@ import { AsanaTaskDetail } from './asana-task-detail';
 import { appPath, goTo, useRouteSegment } from '../lib/routes';
 import { request, type Task, type Workspace } from './planning-view';
 import { ProjectOverview, ProjectRules, type ProjectDetails } from './project-extras';
-import { Avatar, StatusPill, initials } from './scale-ui';
+import { Avatar, StatusPill, TagChip, initials } from './scale-ui';
 
 type Project = Omit<ProjectDetails, 'tasks' | 'sections'> & {
     start_date?: string | null;
     due_date?: string | null;
     tasks_count: number;
+    is_favorite?: boolean;
     tasks?: Task[];
     sections?: Section[];
 };
@@ -28,13 +29,13 @@ const projectStatuses: { value: string; label: string; dot: string }[] = [
 ];
 
 type View = 'overview' | 'list' | 'board' | 'timeline' | 'calendar' | 'dashboard' | 'messages' | 'rules';
-type Member = { id: number; name: string; email: string };
+type Member = { id: number; name: string; email: string; avatar_url?: string | null };
 type GroupBy = 'section' | 'status' | 'priority' | 'assignee';
 type SortBy = 'position' | 'title' | 'due_date' | 'priority' | 'assignee';
 type Filters = { status: string; priority: string; assignee: string; due: string };
 type SavedSearch = { id: number; name: string; filters: { status?: string; priority?: string; assignee?: string; due?: string; sortBy?: SortBy; sortDirection?: 'asc' | 'desc'; groupBy?: GroupBy } };
 type ProjectMessage = { id: number; body: string; user_id: number; author?: { id: number; name: string }; can_delete: boolean; created_at: string };
-type ListOptions = { showCompleted: boolean; compact: boolean; assignee: boolean; dueDate: boolean; priority: boolean; status: boolean };
+type ListOptions = { showCompleted: boolean; compact: boolean; assignee: boolean; dueDate: boolean; priority: boolean; status: boolean; createdBy: boolean; tags: boolean };
 
 const views: { id: View; label: string }[] = [
     { id: 'overview', label: 'Overview' },
@@ -81,7 +82,7 @@ export function AsanaPlanningView({ workspace, currentUserId, initialProjectId =
     const [sortBy, setSortBy] = useState<SortBy>('position');
     const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
     const [groupBy, setGroupBy] = useState<GroupBy>('section');
-    const [listOptions, setListOptions] = useState<ListOptions>({ showCompleted: true, compact: false, assignee: true, dueDate: true, priority: true, status: true });
+    const [listOptions, setListOptions] = useState<ListOptions>({ showCompleted: true, compact: false, assignee: true, dueDate: true, priority: true, status: true, createdBy: true, tags: true });
     const [editingProject, setEditingProject] = useState(false);
     const [statusMenu, setStatusMenu] = useState(false);
     const [savedSearches, setSavedSearches] = useState<SavedSearch[]>([]);
@@ -243,6 +244,26 @@ export function AsanaPlanningView({ workspace, currentUserId, initialProjectId =
         setNotice('Project updated');
     }
 
+    async function toggleFavorite(project: Project) {
+        const isFavorite = !project.is_favorite;
+        const markFavorite = (candidate: Project) => (candidate.id === project.id ? { ...candidate, is_favorite: isFavorite } : candidate);
+        setProjects((current) => current.map(markFavorite));
+        setSelected((current) => (current ? markFavorite(current) : current));
+
+        try {
+            await fetch('/sanctum/csrf-cookie', { credentials: 'include' });
+            await request(`/api/v1/projects/${project.id}/favorite`, { method: isFavorite ? 'PUT' : 'DELETE' });
+            setNotice(isFavorite ? 'Added to favorites' : 'Removed from favorites');
+        } catch {
+            const restore = (candidate: Project) => (candidate.id === project.id ? { ...candidate, is_favorite: !isFavorite } : candidate);
+            setProjects((current) => current.map(restore));
+            setSelected((current) => (current ? restore(current) : current));
+            setNotice('Unable to update favorites');
+        }
+    }
+
+    const favoriteProjects = projects.filter((project) => project.is_favorite);
+
     const filteredTasks = useMemo(() => {
         const priorityOrder = { low: 1, medium: 2, high: 3, urgent: 4 } as Record<string, number>;
         const tasks = (selected?.tasks ?? []).filter((task) => {
@@ -380,6 +401,14 @@ export function AsanaPlanningView({ workspace, currentUserId, initialProjectId =
                     <select name="privacy" defaultValue="workspace" aria-label="Project privacy" className="h-9 rounded-lg border border-[#cfcbca] bg-transparent px-2 text-sm dark:border-[#565557]"><option value="workspace">Visible to workspace</option><option value="private">Private to members</option></select>
                     <div className="flex justify-end gap-2"><Button type="button" variant="ghost" size="sm" onClick={() => setShowNewProject(false)}>Cancel</Button><Button type="submit" size="sm">Create</Button></div>
                 </form>}
+                {favoriteProjects.length > 0 && <div className="px-3 pt-4">
+                    <div className="mb-3 flex items-center justify-between px-2 text-xs font-semibold text-[#6d6e6f] dark:text-[#a2a0a2]"><span>Favorites</span><Star size={14} className="fill-[#f1bd6c] text-[#f1bd6c]" /></div>
+                    <div className="grid grid-cols-[minmax(0,1fr)] gap-1">{favoriteProjects.map((project) => <button key={project.id} title={project.name} onClick={() => openProject(project)} className={`flex w-full min-w-0 items-center gap-3 rounded-lg px-2.5 py-2 text-left text-sm transition ${selected?.id === project.id ? 'bg-[#e8e5e4] font-semibold dark:bg-[#454447]' : 'hover:bg-[#eeeceb] dark:hover:bg-[#363638]'}`}>
+                        <span className={`grid size-6 shrink-0 place-items-center rounded-md text-xs font-bold text-white ${['bg-[#f06a6a]', 'bg-[#a66dd4]', 'bg-[#4573d2]', 'bg-[#00a88b]'][projects.indexOf(project) % 4]}`}>{project.name.slice(0, 1).toUpperCase()}</span>
+                        <span className="min-w-0 flex-1 truncate">{project.name}</span>
+                        <span className="shrink-0 text-xs text-[#8b8c8d]">{project.tasks_count}</span>
+                    </button>)}</div>
+                </div>}
                 <div className="px-3 py-4">
                     <div className="mb-3 flex items-center justify-between px-2 text-xs font-semibold text-[#6d6e6f] dark:text-[#a2a0a2]"><span>Projects</span><MoreHorizontal size={16} /></div>
                     <div className="grid grid-cols-[minmax(0,1fr)] gap-1">{projects.map((project, index) => <button key={project.id} title={project.name} onClick={() => openProject(project)} className={`flex w-full min-w-0 items-center gap-3 rounded-lg px-2.5 py-2 text-left text-sm transition ${selected?.id === project.id ? 'bg-[#e8e5e4] font-semibold dark:bg-[#454447]' : 'hover:bg-[#eeeceb] dark:hover:bg-[#363638]'}`}>
@@ -395,7 +424,7 @@ export function AsanaPlanningView({ workspace, currentUserId, initialProjectId =
                 {selected ? <>
                     <header className="border-b border-[#edeae9] dark:border-[#3d3e40]">
                         <div className="flex flex-wrap items-center justify-between gap-4 px-4 pt-5 sm:px-6">
-                            <div className="flex min-w-0 max-w-full items-center gap-3"><Button size="icon" variant="ghost" aria-label="Show projects" aria-controls="project-drawer" aria-expanded={projectDrawer} className="-ml-2 shrink-0 lg:hidden" onClick={() => setProjectDrawer(true)}><PanelLeftOpen size={20} /></Button><span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[#a66dd4] font-bold text-white">{selected.name.slice(0, 1).toUpperCase()}</span><h1 title={selected.name} className="min-w-0 truncate text-xl font-semibold">{selected.name}</h1><Star size={17} className="shrink-0 text-[#6d6e6f]" />{selected.privacy === 'private' && <span className="rounded bg-[#f1f0ef] px-1.5 py-0.5 text-[10px] font-bold uppercase text-[#6d6e6f] dark:bg-[#323234]">Private</span>}<div className="relative shrink-0"><button onClick={() => setStatusMenu(!statusMenu)} className="flex items-center gap-1.5 whitespace-nowrap rounded-md px-1.5 py-1 text-xs text-[#6d6e6f] hover:bg-[#eeeceb] dark:hover:bg-[#363638]"><span className={`size-2 rounded-full ${currentStatus.dot}`} />{currentStatus.label}</button>{statusMenu && <div className="absolute left-0 top-7 z-30 grid w-40 gap-0.5 rounded-xl border border-[#edeae9] bg-white p-1 shadow-lg animate-pop-in dark:border-[#3d3e40] dark:bg-[#1e1f21]">{projectStatuses.map((option) => <button key={option.value} onClick={() => void updateProject({ status: option.value })} className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs hover:bg-[#eeeceb] dark:hover:bg-[#363638]"><span className={`size-2 rounded-full ${option.dot}`} />{option.label}{selected.status === option.value && <Check size={12} className="ml-auto" />}</button>)}</div>}</div></div>
+                            <div className="flex min-w-0 max-w-full items-center gap-3"><Button size="icon" variant="ghost" aria-label="Show projects" aria-controls="project-drawer" aria-expanded={projectDrawer} className="-ml-2 shrink-0 lg:hidden" onClick={() => setProjectDrawer(true)}><PanelLeftOpen size={20} /></Button><span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[#a66dd4] font-bold text-white">{selected.name.slice(0, 1).toUpperCase()}</span><h1 title={selected.name} className="min-w-0 truncate text-xl font-semibold">{selected.name}</h1><button type="button" aria-label={selected.is_favorite ? 'Remove from favorites' : 'Add to favorites'} aria-pressed={Boolean(selected.is_favorite)} title={selected.is_favorite ? 'Remove from favorites' : 'Add to favorites'} onClick={() => void toggleFavorite(selected)} className="grid size-7 shrink-0 place-items-center rounded-md transition hover:bg-[#eeeceb] dark:hover:bg-[#363638]"><Star size={17} className={selected.is_favorite ? 'fill-[#f1bd6c] text-[#f1bd6c]' : 'text-[#6d6e6f]'} /></button>{selected.privacy === 'private' && <span className="rounded bg-[#f1f0ef] px-1.5 py-0.5 text-[10px] font-bold uppercase text-[#6d6e6f] dark:bg-[#323234]">Private</span>}<div className="relative shrink-0"><button onClick={() => setStatusMenu(!statusMenu)} className="flex items-center gap-1.5 whitespace-nowrap rounded-md px-1.5 py-1 text-xs text-[#6d6e6f] hover:bg-[#eeeceb] dark:hover:bg-[#363638]"><span className={`size-2 rounded-full ${currentStatus.dot}`} />{currentStatus.label}</button>{statusMenu && <div className="absolute left-0 top-7 z-30 grid w-40 gap-0.5 rounded-xl border border-[#edeae9] bg-white p-1 shadow-lg animate-pop-in dark:border-[#3d3e40] dark:bg-[#1e1f21]">{projectStatuses.map((option) => <button key={option.value} onClick={() => void updateProject({ status: option.value })} className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs hover:bg-[#eeeceb] dark:hover:bg-[#363638]"><span className={`size-2 rounded-full ${option.dot}`} />{option.label}{selected.status === option.value && <Check size={12} className="ml-auto" />}</button>)}</div>}</div></div>
                             <div className="flex items-center gap-2"><button className="flex -space-x-2" aria-label="Project members" onClick={() => setView('overview')}>{(selected.members ?? []).slice(0, 4).map((member, index) => <span key={member.id} title={member.name} className={`grid size-7 place-items-center rounded-full border-2 border-white text-[10px] font-bold text-white dark:border-[#1e1f21] ${['bg-[#4573d2]', 'bg-[#00a88b]', 'bg-[#a66dd4]', 'bg-[#f06a6a]'][index % 4]}`}>{initials(member.name)}</span>)}{(selected.members ?? []).length === 0 && <span className="grid size-7 place-items-center rounded-full border-2 border-white bg-[#4573d2] text-[10px] font-bold text-white dark:border-[#1e1f21]">{initials(workspace.name)}</span>}</button><Button size="sm" variant="ghost" aria-label="Edit project" onClick={() => setEditingProject(true)}><Pencil size={15} /></Button><Button size="sm" onClick={shareProject}>Share</Button><Button size="sm" variant="outline" onClick={() => setOpenMenu(openMenu === 'options' ? null : 'options')}><SlidersHorizontal size={14} />Customize</Button></div>
                         </div>
                         <nav className="mt-3 flex gap-1 overflow-x-auto px-3 sm:px-5">{views.map((item) => <button key={item.id} onClick={() => setView(item.id)} className={`shrink-0 border-b-2 px-3 py-3 text-sm font-semibold ${view === item.id ? 'border-[#4573d2] text-[#4573d2]' : 'border-transparent text-[#6d6e6f] hover:text-[#1e1f21] dark:hover:text-white'}`}>{item.label}</button>)}</nav>
@@ -439,6 +468,8 @@ export function AsanaPlanningView({ workspace, currentUserId, initialProjectId =
                                 <MenuToggle label="Due date" checked={listOptions.dueDate} onChange={(checked) => setListOptions({ ...listOptions, dueDate: checked })} />
                                 <MenuToggle label="Priority" checked={listOptions.priority} onChange={(checked) => setListOptions({ ...listOptions, priority: checked })} />
                                 <MenuToggle label="Task progress" checked={listOptions.status} onChange={(checked) => setListOptions({ ...listOptions, status: checked })} />
+                                <MenuToggle label="Created by" checked={listOptions.createdBy} onChange={(checked) => setListOptions({ ...listOptions, createdBy: checked })} />
+                                <MenuToggle label="Tags" checked={listOptions.tags} onChange={(checked) => setListOptions({ ...listOptions, tags: checked })} />
                             </ToolbarMenu>
                             <ToolbarMenu open={openMenu === 'data'} button={<ToolbarButton icon={<MoreHorizontal size={15} />} label="More" onClick={() => setOpenMenu(openMenu === 'data' ? null : 'data')} />}>
                                 <button className="text-left text-xs font-semibold text-[#4573d2]" onClick={exportCsv}>Export tasks (CSV)</button>
@@ -504,7 +535,7 @@ function ProjectSettingsModal({ project, onClose, onSave }: { project: Project; 
 
 function TaskList({ tasks, members, groupBy, options, sections, onOpen, onCreate, onCreateSection, onUpdate, onUpdateSection, onDeleteSection }: { tasks: Task[]; members: Member[]; groupBy: GroupBy; options: ListOptions; sections: Section[]; onOpen: (id: number) => void; onCreate: (title: string, isMilestone?: boolean, sectionId?: number | null) => Promise<void>; onCreateSection: (name: string) => Promise<void>; onUpdate: (task: Task, fields: Record<string, unknown>) => Promise<void>; onUpdateSection: (sectionId: number, fields: Record<string, unknown>) => Promise<void>; onDeleteSection: (sectionId: number) => Promise<void> }) {
     const groups = taskGroups(tasks, groupBy, sections);
-    const columns = ['minmax(320px,1fr)', options.assignee && '170px', options.dueDate && '130px', options.priority && '120px', options.status && '140px'].filter(Boolean).join(' ');
+    const columns = ['minmax(320px,1fr)', options.assignee && '170px', options.dueDate && '130px', options.priority && '120px', options.status && '140px', options.createdBy && '170px', options.tags && '180px'].filter(Boolean).join(' ');
     const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
     const drag = useTaskDrop(tasks, onUpdate);
     const bySection = groupBy === 'section';
@@ -522,7 +553,7 @@ function TaskList({ tasks, members, groupBy, options, sections, onOpen, onCreate
     }
 
     return <div className="min-w-[760px] px-4 pb-12 sm:px-6">
-        <div className="grid border-b border-[#edeae9] text-xs text-[#6d6e6f] dark:border-[#3d3e40]" style={{ gridTemplateColumns: columns }}><span className="px-2 py-3">Name</span>{options.assignee && <span className="border-l border-[#edeae9] px-3 py-3 dark:border-[#3d3e40]">Assignee</span>}{options.dueDate && <span className="border-l border-[#edeae9] px-3 py-3 dark:border-[#3d3e40]">Due date</span>}{options.priority && <span className="border-l border-[#edeae9] px-3 py-3 dark:border-[#3d3e40]">Priority</span>}{options.status && <span className="border-l border-[#edeae9] px-3 py-3 dark:border-[#3d3e40]">Task progress</span>}</div>
+        <div className="grid border-b border-[#edeae9] text-xs text-[#6d6e6f] dark:border-[#3d3e40]" style={{ gridTemplateColumns: columns }}><span className="px-2 py-3">Name</span>{options.assignee && <span className="border-l border-[#edeae9] px-3 py-3 dark:border-[#3d3e40]">Assignee</span>}{options.dueDate && <span className="border-l border-[#edeae9] px-3 py-3 dark:border-[#3d3e40]">Due date</span>}{options.priority && <span className="border-l border-[#edeae9] px-3 py-3 dark:border-[#3d3e40]">Priority</span>}{options.status && <span className="border-l border-[#edeae9] px-3 py-3 dark:border-[#3d3e40]">Task progress</span>}{options.createdBy && <span className="border-l border-[#edeae9] px-3 py-3 dark:border-[#3d3e40]">Created by</span>}{options.tags && <span className="border-l border-[#edeae9] px-3 py-3 dark:border-[#3d3e40]">Tags</span>}</div>
         {groups.map((group) => {
             const key = String(group.sectionId ?? group.title);
             const section = sections.find((item) => item.id === group.sectionId);
@@ -636,13 +667,86 @@ function AddSection({ onAdd }: { onAdd: (name: string) => Promise<void> }) {
     return <form onSubmit={submit} className="mt-4 flex items-center gap-2 px-2"><Input autoFocus value={name} onChange={(event) => setName(event.target.value)} placeholder="Section name" className="h-9 w-72 rounded-lg" /><Button type="submit" size="sm" className="whitespace-nowrap">Add section</Button><Button type="button" size="sm" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button></form>;
 }
 
+/**
+ * The list's assignee cell: a menu of people with their photos, opened in place over the list so it is never cut off.
+ */
+function AssigneePicker({ task, members, onChange }: { task: Task; members: Member[]; onChange: (assigneeId: number | null) => void }) {
+    const button = useRef<HTMLButtonElement | null>(null);
+    const menu = useRef<HTMLDivElement | null>(null);
+    const [position, setPosition] = useState<CSSProperties | null>(null);
+    const [search, setSearch] = useState('');
+    const matches = members.filter((member) => member.name.toLowerCase().includes(search.trim().toLowerCase()));
+
+    useEffect(() => {
+        if (!position) {
+            return;
+        }
+
+        const isInside = (target: EventTarget | null) => target instanceof Node && (menu.current?.contains(target) || button.current?.contains(target));
+        const closeOnOutsideClick = (event: MouseEvent) => { if (!isInside(event.target)) setPosition(null); };
+        const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') setPosition(null); };
+        const closeOnScroll = (event: Event) => { if (!isInside(event.target)) setPosition(null); };
+        const close = () => setPosition(null);
+        document.addEventListener('mousedown', closeOnOutsideClick);
+        document.addEventListener('keydown', closeOnEscape);
+        window.addEventListener('scroll', closeOnScroll, true);
+        window.addEventListener('resize', close);
+
+        return () => {
+            document.removeEventListener('mousedown', closeOnOutsideClick);
+            document.removeEventListener('keydown', closeOnEscape);
+            window.removeEventListener('scroll', closeOnScroll, true);
+            window.removeEventListener('resize', close);
+        };
+    }, [position]);
+
+    function toggle() {
+        if (position || !button.current) {
+            setPosition(null);
+            return;
+        }
+
+        const rect = button.current.getBoundingClientRect();
+        const opensUp = rect.bottom + 320 > window.innerHeight && rect.top > window.innerHeight - rect.bottom;
+        setSearch('');
+        setPosition({ left: Math.min(rect.left, window.innerWidth - 248), width: 240, ...(opensUp ? { bottom: window.innerHeight - rect.top + 4 } : { top: rect.bottom + 4 }) });
+    }
+
+    function choose(assigneeId: number | null) {
+        setPosition(null);
+        if (assigneeId !== (task.assignee?.id ?? null)) {
+            onChange(assigneeId);
+        }
+    }
+
+    const unassignedIcon = <span className="grid size-5 shrink-0 place-items-center rounded-full border border-dashed border-[#a2a0a2]"><Users size={10} /></span>;
+
+    return <>
+        <button ref={button} type="button" aria-label={`Assignee for ${task.title}`} aria-haspopup="listbox" aria-expanded={Boolean(position)} onClick={toggle} className="flex w-full min-w-0 items-center gap-1.5 rounded px-1 py-1 text-left text-xs hover:bg-[#eeeceb] dark:hover:bg-[#363638]">
+            {task.assignee ? <Avatar name={task.assignee.name} src={task.assignee.avatar_url} size="xs" /> : unassignedIcon}
+            <span className="min-w-0 flex-1 truncate">{task.assignee?.name ?? 'Unassigned'}</span>
+            <ChevronDown size={14} className="shrink-0" />
+        </button>
+        {position && <div ref={menu} style={position} className="fixed z-50 grid max-h-80 grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-lg border border-[#e0dddc] bg-white text-sm shadow-xl dark:border-[#4b4c4f] dark:bg-[#252628]">
+            <input autoFocus value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && matches[0]) choose(matches[0].id); }} placeholder="Search people" aria-label="Search people" className="border-b border-[#edeae9] bg-transparent px-3 py-2 text-xs outline-none dark:border-[#3d3e40]" />
+            <ul role="listbox" aria-label={`Choose assignee for ${task.title}`} className="overflow-y-auto p-1">
+                {search.trim() === '' && <li role="option" aria-selected={!task.assignee}><button type="button" onClick={() => choose(null)} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-[#f1f0ef] dark:hover:bg-[#363638]">{unassignedIcon}<span className="flex-1">Unassigned</span>{!task.assignee && <Check size={14} />}</button></li>}
+                {matches.map((member) => <li key={member.id} role="option" aria-selected={task.assignee?.id === member.id}><button type="button" onClick={() => choose(member.id)} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-[#f1f0ef] dark:hover:bg-[#363638]"><Avatar name={member.name} src={member.avatar_url} size="xs" /><span className="min-w-0 flex-1 truncate">{member.name}</span>{task.assignee?.id === member.id && <Check size={14} />}</button></li>)}
+                {matches.length === 0 && <li className="px-2 py-3 text-center text-xs text-[#8b8c8d]">No one matches “{search.trim()}”</li>}
+            </ul>
+        </div>}
+    </>;
+}
+
 function TaskRow({ task, members, options, columns, onOpen, onUpdate, draggable = false }: { task: Task; members: Member[]; options: ListOptions; columns: string; onOpen: (id: number) => void; onUpdate: (task: Task, fields: Record<string, unknown>) => Promise<void>; draggable?: boolean }) {
     return <div draggable={draggable} onDragStart={draggable ? (event) => startTaskDrag(event, task) : undefined} className="group grid border-b border-[#edeae9] text-sm hover:bg-[#f9f8f8] dark:border-[#3d3e40] dark:hover:bg-[#28282a]" style={{ gridTemplateColumns: columns }}>
         <div onClick={() => onOpen(task.id)} className={`flex min-w-0 cursor-pointer items-center gap-3 px-7 ${options.compact ? 'py-1' : 'py-2'} hover:bg-[#f7f5f4] dark:hover:bg-[#292a2c]`}><button aria-label={`${task.status === 'complete' ? 'Reopen' : 'Complete'} ${task.title}`} onClick={(event) => { event.stopPropagation(); void onUpdate(task, { status: task.status === 'complete' ? 'not_started' : 'complete' }); }} className={`grid size-4 shrink-0 place-items-center rounded-full border ${task.status === 'complete' ? 'border-[#00a88b] bg-[#00a88b] text-white' : 'border-[#8b8c8d] hover:border-[#00a88b] hover:text-[#00a88b]'}`}>{task.status === 'complete' && <Check size={11} />}</button><button onClick={(event) => { event.stopPropagation(); onOpen(task.id); }} className="min-w-0 truncate text-left">{task.title}</button></div>
-        {options.assignee && <div className="flex min-w-0 items-center gap-1.5 border-l border-[#edeae9] px-2 dark:border-[#3d3e40]">{task.assignee ? <Avatar name={task.assignee.name} src={task.assignee.avatar_url} size="xs" /> : <span title="Unassigned" className="grid size-5 shrink-0 place-items-center rounded-full border border-dashed border-[#a2a0a2]"><Users size={10} /></span>}<select aria-label={`Assignee for ${task.title}`} value={task.assignee?.id ?? ''} onChange={(event) => onUpdate(task, { assignee_id: event.target.value ? Number(event.target.value) : null })} className="min-w-0 flex-1 bg-transparent py-1 text-xs outline-none"><option value="">Unassigned</option>{members.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}</select></div>}
+        {options.assignee && <div className="flex min-w-0 items-center border-l border-[#edeae9] px-1 dark:border-[#3d3e40]"><AssigneePicker task={task} members={members} onChange={(assigneeId) => onUpdate(task, { assignee_id: assigneeId })} /></div>}
         {options.dueDate && <div className="flex items-center border-l border-[#edeae9] px-2 dark:border-[#3d3e40]"><input aria-label={`Due date for ${task.title}`} type="date" value={task.due_date ?? ''} onChange={(event) => onUpdate(task, { due_date: event.target.value || null })} className="w-full bg-transparent text-xs text-[#6d6e6f] outline-none" /></div>}
         {options.priority && <div className="flex items-center border-l border-[#edeae9] px-2 dark:border-[#3d3e40]"><select aria-label={`Priority for ${task.title}`} value={task.priority} onChange={(event) => onUpdate(task, { priority: event.target.value })} className={`w-full rounded px-2 py-1 text-xs font-semibold outline-none ${priorityClass(task.priority)}`}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="urgent">Urgent</option></select></div>}
         {options.status && <div className="flex items-center border-l border-[#edeae9] px-2 dark:border-[#3d3e40]"><select aria-label={`Status for ${task.title}`} value={task.status} onChange={(event) => onUpdate(task, { status: event.target.value })} className={`w-full rounded px-2 py-1 text-xs font-semibold outline-none ${statusClass(task.status)}`}><option value="not_started">Not started</option><option value="in_progress">In progress</option><option value="blocked">Blocked</option><option value="complete">Done</option></select></div>}
+        {options.createdBy && <div className="flex min-w-0 items-center gap-1.5 border-l border-[#edeae9] px-2 text-xs text-[#6d6e6f] dark:border-[#3d3e40] dark:text-[#a2a0a2]">{task.creator ? <><Avatar name={task.creator.name} src={task.creator.avatar_url} size="xs" /><span className="truncate" title={task.creator.name}>{task.creator.name}</span></> : <span>—</span>}</div>}
+        {options.tags && <div className="flex min-w-0 items-center gap-1 overflow-hidden border-l border-[#edeae9] px-2 dark:border-[#3d3e40]" title={(task.tags ?? []).map((tag) => tag.name).join(', ')}>{(task.tags ?? []).map((tag) => <TagChip key={tag.id} tag={tag} />)}</div>}
     </div>;
 }
 
