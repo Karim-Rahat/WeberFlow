@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { useEcho } from '@laravel/echo-react';
-import { Activity, CalendarDays, Check, ChevronDown, Circle, ClipboardCheck, Download, Expand, Link2, LoaderCircle, MoreHorizontal, Paperclip, Play, Plus, Share2, Square, Star, Tag as TagIcon, Timer, Trash2, UserRound, X } from 'lucide-react';
+import { Activity, CalendarDays, Check, ChevronDown, Circle, ClipboardCheck, Download, Expand, Link2, LoaderCircle, MoreHorizontal, Paperclip, Play, Plus, Share2, Shrink, Square, Star, Tag as TagIcon, Timer, Trash2, UserRound, X } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import type { JSONContent } from '@tiptap/core';
@@ -40,6 +40,11 @@ export function AsanaTaskDetail({ taskId, projectId, workspace, onClose, onChang
     const [members, setMembers] = useState<Member[]>([]);
     const [projectTasks, setProjectTasks] = useState<Task[]>([]);
     const [workspaceTags, setWorkspaceTags] = useState<TaskTag[]>([]);
+    const [expanded, setExpanded] = useState(() => localStorage.getItem('weberflow-task-expanded') === '1');
+
+    useEffect(() => {
+        localStorage.setItem('weberflow-task-expanded', expanded ? '1' : '0');
+    }, [expanded]);
     const [tab, setTab] = useState<'comments' | 'activity'>('comments');
     const [message, setMessage] = useState('');
 
@@ -196,15 +201,15 @@ export function AsanaTaskDetail({ taskId, projectId, workspace, onClose, onChang
     const dependencyOptions = useMemo(() => projectTasks.filter((candidate) => candidate.id !== taskId && !task?.predecessors.some((item) => item.id === candidate.id)), [projectTasks, task?.predecessors, taskId]);
 
     return <div className="drawer-backdrop-enter fixed inset-0 z-50 flex justify-end bg-black/30" onMouseDown={(event) => { if (event.currentTarget === event.target) onClose(); }}>
-        <aside className="drawer-panel-enter flex h-full w-full max-w-[780px] flex-col border-l border-[#3d3e40] bg-white shadow-2xl dark:bg-[#1e1f21]">
+        <aside className={`drawer-panel-enter flex h-full w-full flex-col transition-[max-width] duration-300 ${expanded ? 'max-w-full' : 'max-w-[780px]'} border-l border-[#3d3e40] bg-white shadow-2xl dark:bg-[#1e1f21]`}>
             {!task ? <div className="grid h-full place-items-center"><LoaderCircle className="animate-spin text-[#4573d2]" /></div> : <>
                 <header className="flex shrink-0 items-center justify-between gap-2 border-b border-[#edeae9] px-3 py-3 sm:px-5 dark:border-[#3d3e40]">
                     <button onClick={() => update({ status: task.status === 'complete' ? 'not_started' : 'complete' }, task.status === 'complete' ? 'Task reopened' : 'Task completed')} className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md border px-3 py-1.5 text-sm font-semibold ${task.status === 'complete' ? 'border-[#00a88b] bg-[#e8f7f2] text-[#147d64] dark:bg-[#123c4b] dark:text-[#74c9e2]' : 'border-[#cfcbca] hover:bg-[#f7f5f4] dark:border-[#565557] dark:hover:bg-[#292a2c]'}`}><span className={`grid size-4 place-items-center rounded-full border ${task.status === 'complete' ? 'border-[#00a88b] bg-[#00a88b] text-white' : 'border-[#8b8c8d]'}`}>{task.status === 'complete' && <Check size={11} />}</span>{task.status === 'complete' ? 'Completed' : 'Mark complete'}</button>
-                    <div className="flex min-w-0 items-center gap-0.5 sm:gap-1"><Button size="sm" variant="outline" aria-label="Share task" className="max-sm:size-9 max-sm:px-0" onClick={shareTask}><Share2 size={14} /><span className="max-sm:hidden">Share</span></Button><Button size="icon" variant="ghost" aria-label="Copy task link" onClick={copyLink}><Link2 size={17} /></Button><Button size="icon" variant="ghost" aria-label="Expand task" className="max-sm:hidden"><Expand size={17} /></Button><Button size="icon" variant="ghost" aria-label="More task actions"><MoreHorizontal size={18} /></Button><Button size="icon" variant="ghost" aria-label="Close task" onClick={onClose}><X size={19} /></Button></div>
+                    <div className="flex min-w-0 items-center gap-0.5 sm:gap-1"><Button size="sm" variant="outline" aria-label="Share task" className="max-sm:size-9 max-sm:px-0" onClick={shareTask}><Share2 size={14} /><span className="max-sm:hidden">Share</span></Button><Button size="icon" variant="ghost" aria-label="Copy task link" onClick={copyLink}><Link2 size={17} /></Button><Button size="icon" variant="ghost" aria-label={expanded ? 'Collapse task' : 'Expand task'} title={expanded ? 'Collapse task' : 'Expand task'} aria-pressed={expanded} className="max-sm:hidden" onClick={() => setExpanded(!expanded)}>{expanded ? <Shrink size={17} /> : <Expand size={17} />}</Button><Button size="icon" variant="ghost" aria-label="More task actions"><MoreHorizontal size={18} /></Button><Button size="icon" variant="ghost" aria-label="Close task" onClick={onClose}><X size={19} /></Button></div>
                 </header>
 
                 <div className="min-h-0 flex-1 overflow-y-auto">
-                    <div className="drawer-content-enter mx-auto grid max-w-[690px] grid-cols-[minmax(0,1fr)] gap-7 px-4 py-6 sm:px-8 sm:py-7">
+                    <div className={`drawer-content-enter mx-auto grid ${expanded ? 'max-w-[960px]' : 'max-w-[690px]'} grid-cols-[minmax(0,1fr)] gap-7 px-4 py-6 sm:px-8 sm:py-7`}>
                         {message && <div className="flex items-center gap-2 rounded-lg bg-[#e8f7f2] px-3 py-2 text-sm text-[#147d64] dark:bg-[#123c4b] dark:text-[#74c9e2]"><Check size={15} />{message}</div>}
                         {task.type === 'approval' && <ApprovalBanner task={task} onDecide={decide} />}
                         <textarea key={`${task.id}-${task.title}`} rows={1} defaultValue={task.title} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }} onBlur={(event) => { if (event.target.value.trim() && event.target.value !== task.title) update({ title: event.target.value.trim() }, 'Title updated'); }} className="field-sizing-content w-full resize-none bg-transparent text-xl font-semibold leading-snug outline-none placeholder:text-[#a2a0a2] sm:text-2xl" aria-label="Task title" />

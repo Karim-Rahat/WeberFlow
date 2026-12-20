@@ -78,7 +78,7 @@ export function AsanaPlanningView({ workspace, currentUserId, initialProjectId =
         return () => window.removeEventListener('keydown', close);
     }, [projectDrawer]);
     const [selectedTaskId, setSelectedTaskId] = useState<number | null>(null);
-    const [openMenu, setOpenMenu] = useState<'filter' | 'sort' | 'group' | 'options' | 'data' | null>(null);
+    const [openMenu, setOpenMenu] = useState<'filter' | 'sort' | 'group' | 'options' | 'customize' | 'data' | null>(null);
     const [filters, setFilters] = useState<Filters>({ status: 'all', priority: 'all', assignee: 'all', due: 'all' });
     const [sortBy, setSortBy] = useState<SortBy>('position');
     const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
@@ -426,7 +426,7 @@ export function AsanaPlanningView({ workspace, currentUserId, initialProjectId =
                     <header className="border-b border-[#edeae9] dark:border-[#3d3e40]">
                         <div className="flex flex-wrap items-center justify-between gap-4 px-4 pt-5 sm:px-6">
                             <div className="flex min-w-0 max-w-full items-center gap-3"><Button size="icon" variant="ghost" aria-label="Show projects" aria-controls="project-drawer" aria-expanded={projectDrawer} className="-ml-2 shrink-0 lg:hidden" onClick={() => setProjectDrawer(true)}><PanelLeftOpen size={20} /></Button><span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[#a66dd4] font-bold text-white">{selected.name.slice(0, 1).toUpperCase()}</span><h1 title={selected.name} className="min-w-0 truncate text-xl font-semibold">{selected.name}</h1><button type="button" aria-label={selected.is_favorite ? 'Remove from favorites' : 'Add to favorites'} aria-pressed={Boolean(selected.is_favorite)} title={selected.is_favorite ? 'Remove from favorites' : 'Add to favorites'} onClick={() => void toggleFavorite(selected)} className="grid size-7 shrink-0 place-items-center rounded-md transition hover:bg-[#eeeceb] dark:hover:bg-[#363638]"><Star size={17} className={selected.is_favorite ? 'fill-[#f1bd6c] text-[#f1bd6c]' : 'text-[#6d6e6f]'} /></button>{selected.privacy === 'private' && <span className="rounded bg-[#f1f0ef] px-1.5 py-0.5 text-[10px] font-bold uppercase text-[#6d6e6f] dark:bg-[#323234]">Private</span>}<div className="relative shrink-0"><button onClick={() => setStatusMenu(!statusMenu)} className="flex items-center gap-1.5 whitespace-nowrap rounded-md px-1.5 py-1 text-xs text-[#6d6e6f] hover:bg-[#eeeceb] dark:hover:bg-[#363638]"><span className={`size-2 rounded-full ${currentStatus.dot}`} />{currentStatus.label}</button>{statusMenu && <div className="absolute left-0 top-7 z-30 grid w-40 gap-0.5 rounded-xl border border-[#edeae9] bg-white p-1 shadow-lg animate-pop-in dark:border-[#3d3e40] dark:bg-[#1e1f21]">{projectStatuses.map((option) => <button key={option.value} onClick={() => void updateProject({ status: option.value })} className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs hover:bg-[#eeeceb] dark:hover:bg-[#363638]"><span className={`size-2 rounded-full ${option.dot}`} />{option.label}{selected.status === option.value && <Check size={12} className="ml-auto" />}</button>)}</div>}</div></div>
-                            <div className="flex items-center gap-2"><button className="flex -space-x-2" aria-label="Project members" onClick={() => setView('overview')}>{(selected.members ?? []).slice(0, 4).map((member, index) => <span key={member.id} title={member.name} className={`grid size-7 place-items-center rounded-full border-2 border-white text-[10px] font-bold text-white dark:border-[#1e1f21] ${['bg-[#4573d2]', 'bg-[#00a88b]', 'bg-[#a66dd4]', 'bg-[#f06a6a]'][index % 4]}`}>{initials(member.name)}</span>)}{(selected.members ?? []).length === 0 && <span className="grid size-7 place-items-center rounded-full border-2 border-white bg-[#4573d2] text-[10px] font-bold text-white dark:border-[#1e1f21]">{initials(workspace.name)}</span>}</button><Button size="sm" variant="ghost" aria-label="Edit project" onClick={() => setEditingProject(true)}><Pencil size={15} /></Button><Button size="sm" onClick={shareProject}>Share</Button><Button size="sm" variant="outline" onClick={() => setOpenMenu(openMenu === 'options' ? null : 'options')}><SlidersHorizontal size={14} />Customize</Button></div>
+                            <div className="flex items-center gap-2"><button className="flex -space-x-2" aria-label="Project members" onClick={() => setView('overview')}>{(selected.members ?? []).slice(0, 4).map((member, index) => <span key={member.id} title={member.name} className={`grid size-7 place-items-center rounded-full border-2 border-white text-[10px] font-bold text-white dark:border-[#1e1f21] ${['bg-[#4573d2]', 'bg-[#00a88b]', 'bg-[#a66dd4]', 'bg-[#f06a6a]'][index % 4]}`}>{initials(member.name)}</span>)}{(selected.members ?? []).length === 0 && <span className="grid size-7 place-items-center rounded-full border-2 border-white bg-[#4573d2] text-[10px] font-bold text-white dark:border-[#1e1f21]">{initials(workspace.name)}</span>}</button><Button size="sm" variant="ghost" aria-label="Edit project" onClick={() => setEditingProject(true)}><Pencil size={15} /></Button><Button size="sm" onClick={shareProject}>Share</Button><ToolbarMenu open={openMenu === 'customize'} button={<Button size="sm" variant="outline" aria-expanded={openMenu === 'customize'} onClick={() => { setView('list'); setOpenMenu(openMenu === 'customize' ? null : 'customize'); }}><SlidersHorizontal size={14} />Customize</Button>}><ListOptionsFields options={listOptions} onChange={setListOptions} /></ToolbarMenu></div>
                         </div>
                         <nav className="mt-3 flex gap-1 overflow-x-auto px-3 sm:px-5">{views.map((item) => <button key={item.id} onClick={() => setView(item.id)} className={`shrink-0 border-b-2 px-3 py-3 text-sm font-semibold ${view === item.id ? 'border-[#4573d2] text-[#4573d2]' : 'border-transparent text-[#6d6e6f] hover:text-[#1e1f21] dark:hover:text-white'}`}>{item.label}</button>)}</nav>
                     </header>
@@ -462,15 +462,7 @@ export function AsanaPlanningView({ workspace, currentUserId, initialProjectId =
                                 <MenuSelect label="Group tasks by" value={groupBy} onChange={(value) => setGroupBy(value as GroupBy)} options={[['section', 'Project section'], ['status', 'Status'], ['priority', 'Priority'], ['assignee', 'Assignee']]} />
                             </ToolbarMenu>
                             <ToolbarMenu open={openMenu === 'options'} button={<ToolbarButton active={!listOptions.showCompleted || listOptions.compact} icon={<SlidersHorizontal size={15} />} label="Options" onClick={() => setOpenMenu(openMenu === 'options' ? null : 'options')} />}>
-                                <MenuToggle label="Show completed tasks" checked={listOptions.showCompleted} onChange={(checked) => setListOptions({ ...listOptions, showCompleted: checked })} />
-                                <MenuToggle label="Compact rows" checked={listOptions.compact} onChange={(checked) => setListOptions({ ...listOptions, compact: checked })} />
-                                <p className="pt-1 text-[11px] font-bold uppercase tracking-wide text-[#8b8c8d]">Visible fields</p>
-                                <MenuToggle label="Assignee" checked={listOptions.assignee} onChange={(checked) => setListOptions({ ...listOptions, assignee: checked })} />
-                                <MenuToggle label="Due date" checked={listOptions.dueDate} onChange={(checked) => setListOptions({ ...listOptions, dueDate: checked })} />
-                                <MenuToggle label="Priority" checked={listOptions.priority} onChange={(checked) => setListOptions({ ...listOptions, priority: checked })} />
-                                <MenuToggle label="Task progress" checked={listOptions.status} onChange={(checked) => setListOptions({ ...listOptions, status: checked })} />
-                                <MenuToggle label="Created by" checked={listOptions.createdBy} onChange={(checked) => setListOptions({ ...listOptions, createdBy: checked })} />
-                                <MenuToggle label="Tags" checked={listOptions.tags} onChange={(checked) => setListOptions({ ...listOptions, tags: checked })} />
+                                <ListOptionsFields options={listOptions} onChange={setListOptions} />
                             </ToolbarMenu>
                             <ToolbarMenu open={openMenu === 'data'} button={<ToolbarButton icon={<MoreHorizontal size={15} />} label="More" onClick={() => setOpenMenu(openMenu === 'data' ? null : 'data')} />}>
                                 <button className="text-left text-xs font-semibold text-[#4573d2]" onClick={exportCsv}>Export tasks (CSV)</button>
@@ -940,6 +932,20 @@ function taskGroups(tasks: Task[], groupBy: GroupBy, sections: Section[]): { tit
 
 function ToolbarMenu({ open, button, children }: { open: boolean; button: ReactNode; children: ReactNode }) {
     return <div className="relative">{button}{open && <div className="absolute right-0 top-full z-30 mt-1 grid min-w-56 gap-3 rounded-xl border border-[#cfcbca] bg-white p-3 text-[#1e1f21] shadow-xl dark:border-[#4b4c4f] dark:bg-[#292a2c] dark:text-[#f5f4f3]">{children}</div>}</div>;
+}
+
+/**
+ * The list's display settings, shared by the toolbar's Options menu and the header's Customize menu.
+ */
+function ListOptionsFields({ options, onChange }: { options: ListOptions; onChange: (options: ListOptions) => void }) {
+    const fields: [keyof ListOptions, string][] = [['assignee', 'Assignee'], ['dueDate', 'Due date'], ['priority', 'Priority'], ['status', 'Task progress'], ['createdBy', 'Created by'], ['tags', 'Tags']];
+
+    return <>
+        <MenuToggle label="Show completed tasks" checked={options.showCompleted} onChange={(checked) => onChange({ ...options, showCompleted: checked })} />
+        <MenuToggle label="Compact rows" checked={options.compact} onChange={(checked) => onChange({ ...options, compact: checked })} />
+        <p className="pt-1 text-[11px] font-bold uppercase tracking-wide text-[#8b8c8d]">Visible fields</p>
+        {fields.map(([key, label]) => <MenuToggle key={key} label={label} checked={options[key]} onChange={(checked) => onChange({ ...options, [key]: checked })} />)}
+    </>;
 }
 
 function ToolbarButton({ icon, label, active = false, onClick }: { icon: ReactNode; label: string; active?: boolean; onClick: () => void }) {
